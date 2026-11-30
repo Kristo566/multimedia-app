@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '../supabase.js'
+import { useAuth } from '../auth.jsx'
+import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, posisiUntukRutin, rencanaRutin, rentangBulan, menitJam, tampilJam, toISO, urutSesi } from '../lib.js'
+import Avatar from '../components/Avatar.jsx'
+import { useDialog } from '../components/Dialog.jsx'
+import SesiEditor from '../components/SesiEditor.jsx'
+import HariEditor from '../components/HariEditor.jsx'
+
+const menitSama = (a, b) => menitJam(a) === menitJam(b)
+
+export default function Jadwal() {
+  const { isAdmin } = useAuth()
+  const dlg = useDialog()
+  const now = new Date()
+  const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() })
+  const [hariList, setHariList] = useState([])
+  const [petugas, setPetugas] = useState([])
+  const [posisiList, setPosisiList] = useState([])
+  const [templates, setTemplates] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [err, setErr] = useState('')
+  const [filterNama, setFilterNama] = useState('')
+  const [editSesi, setEditSesi] = useState(null) // { hari, sesi|null }
+  const [editHari, setEditHari] = useState(null) // { hari|null }
+  const [busyRutin, setBusyRutin] = useState(false)
+
+  const muat = useCallback(async () => {
+    setLoading(true); setErr('')
+    const [a, b] = rentangBulan(ym.y, ym.m)
+    const [h, p, ps, t] = await Promise.all([
+      supabase.from('hari').select('*, sesi(*, penugasan(*))').gte('tanggal', a).lte('tanggal', b).order('tanggal'),
+      supabase.from('petugas').select('*').order('nama'),
+      supabase.from('posisi').select('*').order('urutan'),
+      supabase.from('template_sesi').select('*').order('nama'),
+    ])
+    const e = h.error || p.error || ps.error || t.error
+    if (e) setErr(e.message)
+    const hh = (h.data ?? []).map((x) => ({
+      ...x,
+      sesi: [...x.sesi].sort(urutSesi)
+        .map((s) => ({ ...s, penugasan: [...s.penugasan].sort((q1, q2) => q1.urutan - q2.urutan) })),
+    }))
+    setHariList(hh); setPetugas(p.data ?? []); setPosisiList(ps.data ?? []); setTemplates(t.data ?? [])
+    setLoading(false)
+  }, [ym])
+
+  useEffect(() => { muat() }, [muat])
+
+  const nama = useMemo(() => Object.fromEntries(petugas.map((p) => [p.id, p.nama])), [petugas])
+  const geser = (d) => setYm(({ y, m }) => { const x = new Date(y, m + d, 1); return { y: x.getFullYear(), m: x.getMonth() } })
+
+  const ringkasan = useMemo(() => {
+    let kosong = 0, bentrok = 0
+    hariList.forEach((h) => { const w = hitungPeringatan(h); kosong += w.kosong.size; bentrok += w.bentrok.size })
+    return { kosong, bentrok }
+  }, [hariList])
+
+  async function muatRutin() {
+    const { rencana, dilewati, jumlahMinggu } = rencanaRutin(ym.y, ym.m, hariList)
+    if (rencana.length === 0) {
+      await dlg.alert({
+        title: 'Tidak ada yang ditambahkan',
+        message: `Semua ibadah rutin untuk ${jumlahMinggu} hari Minggu di ${NAMA_BULAN[ym.m]} ${ym.y} sudah ada.`,
+      })
+      return
+    }
+    const hariBaru = new Set(rencana.map((r) => r.tanggal).filter((tg) => !hariList.some((h) => h.tanggal === tg))).size
+    const ok = await dlg.confirm({
+      title: `Muat ibadah rutin ${NAMA_BULAN[ym.m]} ${ym.y}?`,
+      message: 'Tiap hari Minggu mendapat KM Non-Live 06.00, KM Live 10.00, dan KM Non-Live 18.00 bila belum ada.',
+      items: [
+        `${rencana.length} sesi akan ditambahkan di ${jumlahMinggu} hari Minggu (${hariBaru} hari baru dibuat)`,
+        `${dilewati} sesi sudah ada (jam sama) dan tidak diubah`,
+        'Petugas dibiarkan kosong untuk diisi',
+      ],
+      confirmLabel: 'Muat sekarang',
+    })
+    if (!ok) return
+    let ditambah = 0
+    setBusyRutin(true); setErr('')
+    try {
+      const tanggalPerlu = [...new Set(rencana.map((r) => r.tanggal))]
+      // 1) buat hari yang belum ada (yang sudah ada dibiarkan)
+      const { error: e1 } = await supabase.from('hari')
+        .upsert(tanggalPerlu.map((tanggal) => ({ tanggal })), { onConflict: 'tanggal', ignoreDuplicates: true })
+      if (e1) throw e1
+      // 2) ambil data terbaru supaya tidak bergantung pada tampilan yang mungkin usang
+      const { data: hariDb, error: e2 } = await supabase.from('hari').select('id, tanggal, sesi(id, jam, urutan)').in('tanggal', tanggalPerlu)
+      if (e2) throw e2
+      const perTanggal = Object.fromEntries(hariDb.map((h) => [h.tanggal, h]))
+      // 3) tambah sesi hanya jika jamnya belum ada pada hari itu
+      const sesiBaru = []; const urutanBerikut = {}
+      for (const { tanggal, rutin } of rencana) {
+        const h = perTanggal[tanggal]
+        if (h.sesi.some((s) => menitSama(s.jam, rutin.jam))) continue
+        urutanBerikut[h.id] ??= h.sesi.reduce((m, s) => Math.max(m, s.urutan + 1), 0)
+        sesiBaru.push({ hari_id: h.id, nama: rutin.nama, jam: rutin.jam, urutan: urutanBerikut[h.id]++, _rutin: rutin })
+      }
+      if (sesiBaru.length) {
+        const { data: sesiDb, error: e3 } = await supabase.from('sesi')
+          .insert(sesiBaru.map(({ _rutin, ...row }) => row)).select('id, hari_id, jam')
+        if (e3) throw e3
+        const peng = []
+        for (const row of sesiBaru) {
+          const dibuat = sesiDb.find((x) => x.hari_id === row.hari_id && x.jam === row.jam)
+          posisiUntukRutin(row._rutin, templates).forEach((p, k) =>
+            peng.push({ sesi_id: dibuat.id, posisi: p.posisi, utama: p.utama, petugas_id: null, urutan: k }))
+        }
+        const { error: e4 } = await supabase.from('penugasan').insert(peng)
+        if (e4) throw e4
+        ditambah = sesiBaru.length
+      }
+    } catch (ex) {
+      setErr('Gagal memuat ibadah rutin: ' + (ex.message || ex))
+    }
+    setBusyRutin(false)
+    await muat()
+    if (ditambah > 0) await dlg.alert({ title: 'Ibadah rutin dimuat', message: `${ditambah} sesi ditambahkan ke ${NAMA_BULAN[ym.m]} ${ym.y}. Silakan isi petugasnya.` })
+  }
+
+  async function hapusSesi(s) {
+    if (!(await dlg.confirm({ title: 'Hapus sesi?', message: `Sesi ${s.nama} ${s.jam ? tampilJam(s.jam) : ''} beserta penugasannya akan dihapus.`, confirmLabel: 'Hapus', danger: true }))) return
+    const { error } = await supabase.from('sesi').delete().eq('id', s.id)
+    if (error) await dlg.alert({ title: 'Gagal menghapus', message: error.message }); else muat()
+  }
+  async function hapusHari(h) {
+    if (!(await dlg.confirm({ title: 'Hapus hari?', message: `${labelTanggal(h.tanggal)} beserta semua sesinya akan dihapus.`, confirmLabel: 'Hapus', danger: true }))) return
+    const { error } = await supabase.from('hari').delete().eq('id', h.id)
+    if (error) await dlg.alert({ title: 'Gagal menghapus', message: error.message }); else muat()
+  }
+
+  const q = filterNama.trim().toLowerCase()
+  const tampil = q
+    ? hariList.map((h) => ({ ...h, sesi: h.sesi.filter((s) => s.penugasan.some((p) => (nama[p.petugas_id] ?? '').toLowerCase().includes(q))) }))
+        .filter((h) => h.sesi.length)
+    : hariList
+
+  const totalSesi = hariList.reduce((n, h) => n + h.sesi.length, 0)
+
+  return (
+    <div>
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">Jadwal bulanan</div>
+          <div className="month-nav">
+            <button className="btn icon" onClick={() => geser(-1)} aria-label="Bulan sebelumnya">‹</button>
+            <h1>{NAMA_BULAN[ym.m]} <span>{ym.y}</span></h1>
+            <button className="btn icon" onClick={() => geser(1)} aria-label="Bulan berikutnya">›</button>
+          </div>
+        </div>
+        <div className="head-right">
+          <input className="search" placeholder="Cari nama petugas..." value={filterNama} onChange={(e) => setFilterNama(e.target.value)} />
+          {isAdmin && <button className="btn" onClick={muatRutin} disabled={busyRutin} title="Tambahkan KM Non-Live 06.00, KM Live 10.00, KM Non-Live 18.00 untuk setiap hari Minggu. Yang sudah ada tidak diubah.">{busyRutin ? 'Memuat...' : '↻ Muat ibadah rutin'}</button>}
+          {isAdmin && <button className="btn primary" onClick={() => setEditHari({ hari: null })}>+ Tambah hari</button>}
+        </div>
+      </div>
+
+      <div className="stats">
+        <div className="stat"><b>{hariList.length}</b><span>hari ibadah</span></div>
+        <div className="stat"><b>{totalSesi}</b><span>sesi</span></div>
+        <div className={'stat' + (ringkasan.kosong ? ' warn' : ' ok')}><b>{ringkasan.kosong}</b><span>posisi kosong</span></div>
+        <div className={'stat' + (ringkasan.bentrok ? ' bad' : ' ok')}><b>{ringkasan.bentrok}</b><span>bentrok</span></div>
+      </div>
+
+      {err && <p className="err">{err}</p>}
+      {loading ? <p className="muted">Memuat...</p> : tampil.length === 0 ? (
+        <div className="card empty">Belum ada jadwal{q ? ' untuk nama itu' : ' bulan ini'}.{isAdmin && !q && <div className="empty-cta"><button className="btn primary" onClick={muatRutin} disabled={busyRutin}>↻ Muat ibadah rutin</button></div>}</div>
+      ) : (
+        <div className="hari-list">
+          {tampil.map((h) => {
+            const w = hitungPeringatan(h)
+            const t = bagianTanggal(h.tanggal)
+            const kelas = h.judul ? 'khusus' : t.idx === 0 ? 'minggu' : ''
+            return (
+              <section className={'day ' + kelas} key={h.id}>
+                <div className="day-date">
+                  <span className="dow">{t.dow}</span>
+                  <span className="dnum">{t.hari}</span>
+                  <span className="mon">{t.bln}</span>
+                </div>
+                <div className="day-body">
+                  <div className="day-head">
+                    <div className="day-title">
+                      {h.judul && <span className="judul">{h.judul}</span>}
+                      <h3>{labelTanggal(h.tanggal)}</h3>
+                    </div>
+                    {isAdmin && (
+                      <div className="btns">
+                        <button className="btn small" onClick={() => setEditSesi({ hari: h, sesi: null })}>+ Sesi</button>
+                        <button className="btn small" onClick={() => setEditHari({ hari: h })}>Edit</button>
+                        <button className="btn small danger" onClick={() => hapusHari(h)}>Hapus</button>
+                      </div>
+                    )}
+                  </div>
+                  <ol className="timeline">
+                    {h.sesi.map((s) => (
+                      <li className="tl-item" key={s.id}>
+                        <div className="tl-time">{s.jam ? tampilJam(s.jam) : '—'}</div>
+                        <div className="tl-rail" aria-hidden="true" />
+                        <div className={'sesi' + (editSesi?.sesi?.id === s.id ? ' editing' : '')}>
+                          <div className="sesi-head">
+                            <strong>{s.nama}</strong>
+                            {isAdmin && (
+                              <span className="btns">
+                                <button className="btn small ghost" onClick={() => setEditSesi({ hari: h, sesi: s })}>Edit</button>
+                                <button className="btn small ghost danger" onClick={() => hapusSesi(s)}>Hapus</button>
+                              </span>
+                            )}
+                          </div>
+                          <ul className="plist">
+                            {s.penugasan.map((p) => {
+                              const kosong = w.kosong.has(p.id), bentrok = w.bentrok.has(p.id)
+                              const hit = q && (nama[p.petugas_id] ?? '').toLowerCase().includes(q)
+                              return (
+                                <li key={p.id} className={(hit ? 'hit ' : '') + (bentrok ? 'bentrok' : '')}>
+                                  <span className="plabel">{p.posisi}{p.utama && <i className="star" title="Posisi utama / penanggung jawab">★</i>}</span>
+                                  <span className="pname">
+                                    {p.petugas_id ? (<><Avatar nama={nama[p.petugas_id] ?? '?'} /><span>{nama[p.petugas_id] ?? '?'}</span></>) : <span className="empty">Belum terisi</span>}
+                                    {bentrok && <span className="warn-ico" title="Petugas ini juga bertugas di sesi lain pada jam yang sama">⚠</span>}
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
+                      </li>
+                    ))}
+                    {h.sesi.length === 0 && <p className="muted">Belum ada sesi.</p>}
+                  </ol>
+                </div>
+              </section>
+            )
+          })}
+        </div>
+      )}
+
+      {editSesi && (
+        <SesiEditor key={editSesi.sesi?.id ?? 'baru-' + editSesi.hari.id} {...editSesi} hariList={hariList} templates={templates} posisiList={posisiList} petugas={petugas}
+          onClose={() => setEditSesi(null)} onSaved={() => { setEditSesi(null); muat() }} />
+      )}
+      {editHari && (
+        <HariEditor hari={editHari.hari} defaultTanggal={toISO(new Date(ym.y, ym.m, 1))}
+          onClose={() => setEditHari(null)} onSaved={() => { setEditHari(null); muat() }} />
+      )}
+    </div>
+  )
+}
