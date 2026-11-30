@@ -187,12 +187,19 @@ export default function Jadwal() {
                     </div>
                     {isAdmin && (
                       <div className="btns">
+                        {!h.catatan && <button className="btn small ghost" onClick={() => setEditHari({ hari: h, fokus: 'catatan' })}>+ Catatan</button>}
                         <button className="btn small" onClick={() => setEditSesi({ hari: h, sesi: null })}>+ Sesi</button>
                         <button className="btn small" onClick={() => setEditHari({ hari: h })}>Edit</button>
                         <button className="btn small danger" onClick={() => hapusHari(h)}>Hapus</button>
                       </div>
                     )}
                   </div>
+                  {h.catatan && (
+                    <div className="catatan">
+                      <span>Catatan</span>
+                      <p>{h.catatan}</p>
+                    </div>
+                  )}
                   <ol className="timeline">
                     {h.sesi.map((s) => (
                       <li className="tl-item" key={s.id}>
@@ -240,7 +247,7 @@ export default function Jadwal() {
           onClose={() => setEditSesi(null)} onSaved={() => { setEditSesi(null); muat() }} />
       )}
       {editHari && (
-        <HariEditor hari={editHari.hari} defaultTanggal={toISO(new Date(ym.y, ym.m, 1))}
+        <HariEditor hari={editHari.hari} fokus={editHari.fokus} defaultTanggal={toISO(new Date(ym.y, ym.m, 1))}
           onClose={() => setEditHari(null)} onSaved={() => { setEditHari(null); muat() }} />
       )}
     </div>
