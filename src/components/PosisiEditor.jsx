@@ -1,6 +1,8 @@
 // Editor daftar posisi: dipakai di Template dan di Tambah/Edit Sesi.
 // rows: [{ posisi, utama, petugas_id? }]; withPetugas menampilkan dropdown petugas.
 import { petugasUntukPosisi } from '../lib.js'
+import Avatar from './Avatar.jsx'
+import Select from './Select.jsx'
 
 export default function PosisiEditor({ rows, setRows, posisiList, petugas, withPetugas, tampilSemua, beban, bentrokIds }) {
   const upd = (i, patch) => setRows(rows.map((r, k) => (k === i ? { ...r, ...patch } : r)))
@@ -36,22 +38,27 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
             const daftar = terpilih && !opsi.includes(terpilih) ? [terpilih, ...opsi] : opsi
             return (
               <div className={grid + ' pos-row'} key={i}>
-                <select className="c-pos" aria-label="Posisi" value={r.posisi} onChange={(e) => upd(i, { posisi: e.target.value, petugas_id: null })}>
-                  {!posisiList.some((p) => p.nama === r.posisi) && <option>{r.posisi}</option>}
-                  {posisiList.map((p) => <option key={p.nama}>{p.nama}</option>)}
-                </select>
+                <Select className="c-pos" aria-label="Posisi" value={r.posisi} onChange={(v) => upd(i, { posisi: v, petugas_id: null })}
+                  options={[
+                    ...(posisiList.some((p) => p.nama === r.posisi) ? [] : [{ value: r.posisi, label: r.posisi }]),
+                    ...posisiList.map((p) => ({ value: p.nama, label: p.nama })),
+                  ]} />
                 <button type="button" className={'star-btn c-star' + (r.utama ? ' on' : '')} aria-pressed={r.utama}
                   title={r.utama ? 'Posisi utama (klik untuk batalkan)' : 'Tandai sebagai posisi utama / penanggung jawab'}
                   onClick={() => upd(i, { utama: !r.utama })}>{r.utama ? '★' : '☆'}</button>
                 {withPetugas && (
-                  <select className="c-ptg" aria-label="Petugas" value={r.petugas_id ?? ''} onChange={(e) => upd(i, { petugas_id: e.target.value || null })}>
-                    <option value="">— kosong —</option>
-                    {daftar.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nama}{beban ? ` · ${beban[p.id] ?? 0}×` : ''}{bentrokIds?.has(p.id) ? ' ⚠ jam sama' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  <Select className="c-ptg" aria-label="Petugas" value={r.petugas_id ?? ''} onChange={(v) => upd(i, { petugas_id: v || null })}
+                    searchPlaceholder="Cari nama petugas..."
+                    options={[
+                      { value: '', label: 'Kosong', dim: true },
+                      ...daftar.map((p) => {
+                        const bentrok = bentrokIds?.has(p.id)
+                        return {
+                          value: p.id, label: p.nama, icon: <Avatar nama={p.nama} size={20} />, warn: bentrok,
+                          meta: [bentrok && '⚠ jam sama', beban && `${beban[p.id] ?? 0}×`].filter(Boolean).join(' · ') || undefined,
+                        }
+                      }),
+                    ]} />
                 )}
                 <div className="mv c-mv">
                   <button type="button" className="btn ghost small" title="Naikkan" aria-label="Naikkan" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>

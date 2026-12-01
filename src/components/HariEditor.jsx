@@ -27,11 +27,10 @@ export default function HariEditor({ hari, fokus, defaultTanggal, onClose, onSav
       <form onSubmit={simpan} className="form">
         <div className="grid2 eq">
           <label>Tanggal<input type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value)} required /></label>
-          <label>Judul hari <span className="opt">opsional</span><input value={judul} onChange={(e) => setJudul(e.target.value)} placeholder="mis. Adven 2, Malam Natal" /></label>
+          <label><span>Judul hari <span className="opt">opsional</span></span><input value={judul} onChange={(e) => setJudul(e.target.value)} /></label>
         </div>
-        <label>Catatan hari ini <span className="opt">opsional</span>
-          <textarea rows={4} autoFocus={fokus === 'catatan'} value={catatan} onChange={(e) => setCatatan(e.target.value)}
-            placeholder={'mis. Req tidak bisa: Helen, Nathan\nBaju: putih · Gladi resik jam 5 sore'} />
+        <label><span>Catatan hari ini <span className="opt">opsional</span></span>
+          <textarea rows={4} autoFocus={fokus === 'catatan'} value={catatan} onChange={(e) => setCatatan(e.target.value)} />
           <span className="hint">Tampil di kartu hari pada jadwal, dan bisa dibaca semua orang.</span>
         </label>
         {err && <p className="err">{err}</p>}

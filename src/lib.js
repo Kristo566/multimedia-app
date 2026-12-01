@@ -68,12 +68,16 @@ export const urutSesi = (a, b) => menitJam(a.jam) - menitJam(b.jam) || a.urutan 
 export const tampilJam = (j) => (j ? j.replace(':', '.') : '')
 
 // ---- Ibadah rutin (dipakai tombol "Muat ibadah rutin") ----
-// Ubah daftar ini jika jadwal rutin berubah. `template` = nama template di halaman Template
-// (dipakai untuk menentukan posisi petugas); jika template tidak ditemukan, dipakai `fallback`.
+// Ubah daftar ini jika jadwal rutin berubah. Nama sesi & posisi diambil dari template di halaman Template:
+//   1) template yang namanya ada di `template` (nama sekarang + nama lama), atau
+//   2) template dengan jam bawaan `jamTemplate` dan susunan posisi sama dengan `fallback` (bila template diganti nama).
+// Jika tidak ada yang cocok, dipakai `nama` dan `fallback`.
+const POS_NON_LIVE = [['Visual', false], ['Audio', true], ['Monitoring', false]]
+const POS_LIVE = [['Slide', false], ['Stream', false], ['Audio', false], ['Camera', false], ['Switcher', true], ['Monitoring', false], ['Magang', false]]
 export const IBADAH_RUTIN = [
-  { nama: 'KM Non-Live', jam: '06.00', template: 'IM', fallback: [['Visual', false], ['Audio', true], ['Monitoring', false]] },
-  { nama: 'KM Live', jam: '10.00', template: 'LS', fallback: [['Slide', false], ['Stream', false], ['Audio', false], ['Camera', false], ['Switcher', true], ['Monitoring', false], ['Magang', false]] },
-  { nama: 'KM Non-Live', jam: '18.00', template: 'IM', fallback: [['Visual', false], ['Audio', true], ['Monitoring', false]] },
+  { nama: 'KM Non Streaming', jam: '06.00', template: ['KM Non Streaming', 'IM'], jamTemplate: '06.00', fallback: POS_NON_LIVE },
+  { nama: 'KM Live Streaming', jam: '10.00', template: ['KM Live Streaming', 'LS'], jamTemplate: '10.00', fallback: POS_LIVE },
+  { nama: 'KM Non Streaming', jam: '18.00', template: ['KM Non Streaming', 'IM'], jamTemplate: '06.00', fallback: POS_NON_LIVE },
 ]
 
 export function hariMingguDiBulan(year, month /* 0-based */) {
@@ -83,11 +87,25 @@ export function hariMingguDiBulan(year, month /* 0-based */) {
   return hasil
 }
 
+export function templateUntukRutin(rutin, templates) {
+  for (const n of rutin.template) {
+    const t = templates.find((x) => x.nama === n)
+    if (t) return t
+  }
+  const kunci = (ps) => ps.map((p) => p.join(':')).sort().join('|')
+  const target = kunci(rutin.fallback)
+  return templates.find((t) => menitJam(t.jam) === menitJam(rutin.jamTemplate)
+    && kunci((t.posisi ?? []).map((p) => [p.posisi, !!p.utama])) === target)
+}
+export const namaRutin = (rutin, templates) => templateUntukRutin(rutin, templates)?.nama ?? rutin.nama
+
 export function posisiUntukRutin(rutin, templates) {
-  const t = templates.find((x) => x.nama === rutin.template)
+  const t = templateUntukRutin(rutin, templates)
   if (t && t.posisi?.length) return t.posisi.map((p) => ({ posisi: p.posisi, utama: !!p.utama }))
   return rutin.fallback.map(([posisi, utama]) => ({ posisi, utama }))
 }
+// Teks ringkas untuk dialog/tooltip, mis. "KM Non Streaming 06.00, KM Live Streaming 10.00, ..."
+export const ringkasRutin = (templates) => IBADAH_RUTIN.map((r) => `${namaRutin(r, templates)} ${r.jam}`).join(', ')
 
 // Hitung apa yang akan ditambahkan, tanpa menulis apa pun.
 // hariAda: [{ tanggal, sesi: [{ jam }] }]

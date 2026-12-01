@@ -4,6 +4,7 @@ import { BIDANG, NAMA_BULAN, menitJam, parseTanggal } from '../lib.js'
 import Drawer from './Drawer.jsx'
 import Avatar from './Avatar.jsx'
 import PosisiEditor from './PosisiEditor.jsx'
+import Select from './Select.jsx'
 
 // sesi: sesi yang diedit (null = baru). hari: hari induk. hariList: seluruh hari di bulan yang sedang dibuka.
 export default function SesiEditor({ hari, sesi, hariList, templates, posisiList, petugas, onClose, onSaved }) {
@@ -108,16 +109,15 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
         <div className="drawer-body form">
           {!sesi && (
             <label>Pakai template
-              <select value={tplId} onChange={(e) => pilihTemplate(e.target.value)}>
-                <option value="">— mulai kosong —</option>
-                {templates.map((t) => <option key={t.id} value={t.id}>{t.nama}{t.jam ? ` · ${t.jam}` : ''}</option>)}
-              </select>
+              <Select value={tplId} onChange={pilihTemplate} aria-label="Pakai template"
+                options={[{ value: '', label: 'Mulai kosong', dim: true },
+                  ...templates.map((t) => ({ value: t.id, label: t.nama, meta: t.jam || undefined }))]} />
               <span className="hint">Posisi terisi otomatis dan masih bisa diubah.</span>
             </label>
           )}
           <div className="grid2">
-            <label>Nama sesi<input value={nama} onChange={(e) => setNama(e.target.value)} placeholder="mis. KM Live, Katekisasi" required /></label>
-            <label>Jam<input value={jam} onChange={(e) => setJam(e.target.value)} placeholder="mis. 06.00" inputMode="numeric" pattern="\d{1,2}[.:]\d{2}" title="Format HH.MM, contoh 06.00" /></label>
+            <label>Nama sesi<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
+            <label>Jam<input value={jam} onChange={(e) => setJam(e.target.value)} inputMode="numeric" pattern="\d{1,2}[.:]\d{2}" title="Format HH.MM, contoh 06.00" /></label>
           </div>
 
           <div className="section">
@@ -144,10 +144,8 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
             <p className="hint">Jumlah penugasan per petugas di bulan ini, sudah termasuk pilihan di form yang belum disimpan.</p>
             <div className="load-tools">
               <input className="search" placeholder="Cari nama..." value={cari} onChange={(e) => setCari(e.target.value)} />
-              <select value={bidang} onChange={(e) => setBidang(e.target.value)} aria-label="Filter bidang">
-                <option value="">Semua bidang</option>
-                {BIDANG.map((b) => <option key={b}>{b}</option>)}
-              </select>
+              <Select value={bidang} onChange={setBidang} highlight={!!bidang} aria-label="Filter bidang"
+                options={[{ value: '', label: 'Semua bidang' }, ...BIDANG.map((b) => ({ value: b, label: b }))]} />
             </div>
             <ul className="load-list">
               {daftarBeban.map((p) => (

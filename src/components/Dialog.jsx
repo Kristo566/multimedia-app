@@ -3,7 +3,7 @@ import Modal from './Modal.jsx'
 
 // Pengganti window.confirm / window.alert dengan pop-up yang sesuai tema aplikasi.
 //   const dlg = useDialog()
-//   if (await dlg.confirm({ title, message, items, confirmLabel, danger })) { ... }
+//   if (await dlg.confirm({ title, message, items, confirmLabel, cancelLabel, danger })) { ... }
 //   await dlg.alert({ title, message, items })
 const Ctx = createContext(null)
 export const useDialog = () => useContext(Ctx)
@@ -37,7 +37,7 @@ export function DialogProvider({ children }) {
               <ul className="dlg-items">{d.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
             )}
             <div className="actions">
-              {d.type === 'confirm' && <button className="btn" onClick={() => close(false)}>Batal</button>}
+              {d.type === 'confirm' && <button className="btn" onClick={() => close(false)}>{d.cancelLabel ?? 'Batal'}</button>}
               <button autoFocus className={'btn ' + (d.danger ? 'danger-solid' : 'primary')} onClick={() => close(true)}>
                 {d.confirmLabel ?? (d.type === 'confirm' ? 'OK' : 'Tutup')}
               </button>

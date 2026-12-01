@@ -4,6 +4,7 @@ import { useAuth } from '../auth.jsx'
 import { BIDANG } from '../lib.js'
 import Modal from '../components/Modal.jsx'
 import Avatar from '../components/Avatar.jsx'
+import Select from '../components/Select.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 
 function PetugasForm({ item, onClose, onSaved }) {
@@ -60,8 +61,8 @@ export default function Petugas() {
   const [bidang, setBidang] = useState('')
   const [cari, setCari] = useState('')
 
+  // Tanpa setLoading(true): memuat ulang setelah simpan tidak mengosongkan daftar, jadi posisi gulir tetap
   const muat = useCallback(async () => {
-    setLoading(true)
     const { data, error } = await supabase.from('petugas').select('*').order('nama')
     if (error) setErr(error.message)
     setList(data ?? []); setLoading(false)
@@ -85,10 +86,8 @@ export default function Petugas() {
         </div>
         <div className="head-right">
           <input className="search" placeholder="Cari nama..." value={cari} onChange={(e) => setCari(e.target.value)} />
-          <select value={bidang} onChange={(e) => setBidang(e.target.value)}>
-            <option value="">Semua bidang</option>
-            {BIDANG.map((b) => <option key={b}>{b}</option>)}
-          </select>
+          <Select className="sel-filter" value={bidang} onChange={setBidang} highlight={!!bidang} aria-label="Filter bidang"
+            options={[{ value: '', label: 'Semua bidang' }, ...BIDANG.map((b) => ({ value: b, label: b }))]} />
           {isAdmin && <button className="btn primary" onClick={() => setEdit({ item: null })}>+ Tambah petugas</button>}
         </div>
       </div>
@@ -103,9 +102,11 @@ export default function Petugas() {
                   <td><span className="namecell"><Avatar nama={p.nama} size={28} /><strong>{p.nama}</strong>{!p.aktif && <span className="badge">nonaktif</span>}</span></td>
                   <td>{p.bidang?.map((b) => <span className={"tag t-" + b.toLowerCase()} key={b}>{b}</span>)}</td>
                   {isAdmin && (
-                    <td className="btns">
-                      <button className="btn small" onClick={() => setEdit({ item: p })}>Edit</button>
-                      <button className="btn small danger" onClick={() => hapus(p)}>Hapus</button>
+                    <td className="act">
+                      <div className="btns">
+                        <button className="btn small" onClick={() => setEdit({ item: p })}>Edit</button>
+                        <button className="btn small danger" onClick={() => hapus(p)}>Hapus</button>
+                      </div>
                     </td>
                   )}
                 </tr>

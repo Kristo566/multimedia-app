@@ -7,6 +7,7 @@ import PosisiEditor from '../components/PosisiEditor.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 
 function TemplateForm({ item, posisiList, onClose, onSaved }) {
+  const dlg = useDialog()
   const [nama, setNama] = useState(item?.nama ?? '')
   const [jam, setJam] = useState(item?.jam ?? '')
   const [rows, setRows] = useState(item?.posisi ?? [])
@@ -18,15 +19,31 @@ function TemplateForm({ item, posisiList, onClose, onSaved }) {
     const { error } = item
       ? await supabase.from('template_sesi').update(payload).eq('id', item.id)
       : await supabase.from('template_sesi').insert(payload)
-    if (error) setErr(error.code === '23505' ? 'Nama template sudah ada.' : error.message)
-    else onSaved()
+    if (error) return setErr(error.code === '23505' ? 'Nama template sudah ada.' : error.message)
+    if (item && payload.nama !== item.nama) await gantiNamaSesi(item.nama, payload.nama)
+    onSaved()
+  }
+
+  // Nama sesi di jadwal adalah salinan, jadi tawarkan untuk ikut mengganti sesi bernama lama
+  async function gantiNamaSesi(lama, baru) {
+    const { count, error } = await supabase.from('sesi').select('id', { count: 'exact', head: true }).eq('nama', lama)
+    if (error || !count) return
+    const ok = await dlg.confirm({
+      title: 'Ganti juga nama sesi di jadwal?',
+      message: `Ada ${count} sesi bernama "${lama}" di jadwal. Ganti semuanya menjadi "${baru}"?`,
+      items: ['Petugas dan posisi di sesi tersebut tidak berubah', 'Berlaku untuk semua bulan'],
+      confirmLabel: 'Ganti nama', cancelLabel: 'Biarkan',
+    })
+    if (!ok) return
+    const { error: e2 } = await supabase.from('sesi').update({ nama: baru }).eq('nama', lama)
+    if (e2) await dlg.alert({ title: 'Gagal mengganti nama sesi', message: e2.message })
   }
   return (
     <Modal title={item ? 'Edit template' : 'Tambah template'} onClose={onClose} wide>
       <form className="form" onSubmit={simpan}>
         <div className="grid2">
-          <label>Nama template<input value={nama} onChange={(e) => setNama(e.target.value)} placeholder="mis. KM Live Streaming" required /></label>
-          <label>Jam bawaan<input value={jam} onChange={(e) => setJam(e.target.value)} placeholder="mis. 10.00" inputMode="numeric" /></label>
+          <label>Nama template<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
+          <label>Jam bawaan<input value={jam} onChange={(e) => setJam(e.target.value)} inputMode="numeric" /></label>
         </div>
         <div className="section">
           <div className="section-head"><div className="section-title">Posisi<span className="count">{rows.length}</span></div></div>
@@ -143,7 +160,7 @@ export default function Template() {
           </div>
           <div className="card flush">
             {pos.map((p) => (
-              <div className="tpl" key={p.nama}>
+              <div className="tpl inline" key={p.nama}>
                 <div className="tpl-main">
                   <div className="tpl-title"><strong>{p.nama}</strong></div>
                   <div className="tpl-tags">

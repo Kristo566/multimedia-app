@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase.js'
-import { NAMA_BULAN, rentangBulan } from '../lib.js'
+import { BIDANG, NAMA_BULAN, rentangBulan } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
+import Select from '../components/Select.jsx'
 
 export default function Rekap() {
   const now = new Date()
@@ -50,10 +51,8 @@ export default function Rekap() {
           </div>
         </div>
         <div className="head-right">
-          <select value={bidang} onChange={(e) => setBidang(e.target.value)}>
-            <option value="">Semua bidang</option>
-            {['Visual', 'Audio', 'Monitoring', 'Camera', 'Magang'].map((b) => <option key={b}>{b}</option>)}
-          </select>
+          <Select className="sel-filter" value={bidang} onChange={setBidang} highlight={!!bidang} aria-label="Filter bidang"
+            options={[{ value: '', label: 'Semua bidang' }, ...BIDANG.map((b) => ({ value: b, label: b }))]} />
         </div>
       </div>
       <div className="stats">
