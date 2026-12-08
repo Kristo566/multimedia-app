@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../supabase.js'
-import { BIDANG, NAMA_BULAN, menitJam, parseTanggal } from '../lib.js'
+import { BIDANG, NAMA_BULAN, daftarJam, menitJam, parseTanggal } from '../lib.js'
 import Drawer from './Drawer.jsx'
 import Avatar from './Avatar.jsx'
 import PosisiEditor from './PosisiEditor.jsx'
@@ -20,6 +20,8 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
   const [cari, setCari] = useState('')
   const [bidang, setBidang] = useState('')
   const [urut, setUrut] = useState('asc')
+
+  const jamTemplate = useMemo(() => daftarJam(templates.find((x) => x.id === tplId)?.jam), [templates, tplId])
 
   const tgl = parseTanggal(hari.tanggal)
   const bulanLabel = `${NAMA_BULAN[tgl.getMonth()]} ${tgl.getFullYear()}`
@@ -68,7 +70,7 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
     const t = templates.find((x) => x.id === id)
     if (!t) return
     setNama(t.nama === 'Natal / Event Khusus' ? '' : t.nama)
-    setJam(t.jam ?? '')
+    setJam(daftarJam(t.jam)[0] ?? '') // template dengan beberapa jam: mulai dari yang pertama, jam lain bisa dipilih di bawah kolom Jam
     setRows(t.posisi.map((p) => ({ posisi: p.posisi, utama: !!p.utama, petugas_id: null })))
   }
 
@@ -111,7 +113,7 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
             <label>Pakai template
               <Select value={tplId} onChange={pilihTemplate} aria-label="Pakai template"
                 options={[{ value: '', label: 'Mulai kosong', dim: true },
-                  ...templates.map((t) => ({ value: t.id, label: t.nama, meta: t.jam || undefined }))]} />
+                  ...templates.map((t) => ({ value: t.id, label: t.nama, meta: daftarJam(t.jam).join(' · ') || undefined }))]} />
               <span className="hint">Posisi terisi otomatis dan masih bisa diubah.</span>
             </label>
           )}
@@ -119,6 +121,14 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
             <label>Nama sesi<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
             <label>Jam<input value={jam} onChange={(e) => setJam(e.target.value)} inputMode="numeric" pattern="\d{1,2}[.:]\d{2}" title="Format HH.MM, contoh 06.00" /></label>
           </div>
+          {jamTemplate.length > 1 && (
+            <div className="jam-pick">
+              <span className="hint">Jam template:</span>
+              {jamTemplate.map((j) => (
+                <button type="button" key={j} className={'btn small' + (menitJam(jam) === menitJam(j) ? ' on' : '')} onClick={() => setJam(j)}>{j}</button>
+              ))}
+            </div>
+          )}
 
           <div className="section">
             <div className="section-head">

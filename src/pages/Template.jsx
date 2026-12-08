@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { BIDANG } from '../lib.js'
+import { BIDANG, daftarJam, gabungJam, menitJam } from '../lib.js'
 import Modal from '../components/Modal.jsx'
 import PosisiEditor from '../components/PosisiEditor.jsx'
 import { useDialog } from '../components/Dialog.jsx'
@@ -9,13 +9,17 @@ import { useDialog } from '../components/Dialog.jsx'
 function TemplateForm({ item, posisiList, onClose, onSaved }) {
   const dlg = useDialog()
   const [nama, setNama] = useState(item?.nama ?? '')
-  const [jam, setJam] = useState(item?.jam ?? '')
+  const [jamList, setJamList] = useState(() => { const l = daftarJam(item?.jam); return l.length ? l : [''] })
   const [rows, setRows] = useState(item?.posisi ?? [])
   const [err, setErr] = useState('')
+  const setJamAt = (i, v) => setJamList(jamList.map((x, k) => (k === i ? v : x)))
+  const hapusJam = (i) => setJamList(jamList.length > 1 ? jamList.filter((_, k) => k !== i) : [''])
 
   async function simpan(e) {
     e.preventDefault()
-    const payload = { nama: nama.trim(), jam: jam || null, posisi: rows.map((r) => ({ posisi: r.posisi, utama: !!r.utama })) }
+    const isi = jamList.map((j) => j.trim()).filter(Boolean)
+    if (isi.some((j) => menitJam(j) === 99999)) return setErr('Format jam harus HH.MM, contoh 06.00.')
+    const payload = { nama: nama.trim(), jam: gabungJam(isi) || null, posisi: rows.map((r) => ({ posisi: r.posisi, utama: !!r.utama })) }
     const { error } = item
       ? await supabase.from('template_sesi').update(payload).eq('id', item.id)
       : await supabase.from('template_sesi').insert(payload)
@@ -41,9 +45,19 @@ function TemplateForm({ item, posisiList, onClose, onSaved }) {
   return (
     <Modal title={item ? 'Edit template' : 'Tambah template'} onClose={onClose} wide>
       <form className="form" onSubmit={simpan}>
-        <div className="grid2">
-          <label>Nama template<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
-          <label>Jam bawaan<input value={jam} onChange={(e) => setJam(e.target.value)} inputMode="numeric" /></label>
+        <label>Nama template<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
+        <div>
+          <div className="lbl">Jam bawaan <span className="opt">bisa lebih dari satu</span></div>
+          <div className="jam-edit">
+            {jamList.map((j, i) => (
+              <span className="jam-input" key={i}>
+                <input value={j} onChange={(e) => setJamAt(i, e.target.value)} inputMode="numeric" placeholder="06.00" aria-label={`Jam ${i + 1}`}
+                  pattern="\s*\d{1,2}[.:]\d{2}\s*" title="Format HH.MM, contoh 06.00" />
+                {(jamList.length > 1 || j) && <button type="button" className="btn ghost small" aria-label="Hapus jam" title="Hapus jam" onClick={() => hapusJam(i)}>✕</button>}
+              </span>
+            ))}
+            <button type="button" className="btn small" onClick={() => setJamList([...jamList, ''])}>+ Jam</button>
+          </div>
         </div>
         <div className="section">
           <div className="section-head"><div className="section-title">Posisi<span className="count">{rows.length}</span></div></div>
@@ -124,7 +138,7 @@ export default function Template() {
       <div className="page-head">
         <div>
           <div className="eyebrow">Pengaturan</div>
-          <h1 className="h1">Template <span>&amp; posisi</span></h1>
+          <h1 className="h1">Template Ibadah <span>&amp; posisi</span></h1>
         </div>
       </div>
       {err && <p className="err">{err}</p>}
@@ -138,7 +152,7 @@ export default function Template() {
             {tpl.map((t) => (
               <div className="tpl" key={t.id}>
                 <div className="tpl-main">
-                  <div className="tpl-title"><strong>{t.nama}</strong>{t.jam && <span className="jam">{t.jam}</span>}</div>
+                  <div className="tpl-title"><strong>{t.nama}</strong>{daftarJam(t.jam).map((j) => <span className="jam" key={j}>{j}</span>)}</div>
                   <div className="tpl-tags">
                     {t.posisi.map((p, i) => <span className="tag" key={i}>{p.posisi}{p.utama && <b className="s"> ★</b>}</span>)}
                   </div>

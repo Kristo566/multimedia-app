@@ -17,12 +17,14 @@ const MENU = [
   { to: '/', label: 'Jadwal', end: true },
   { to: '/rekap', label: 'Rekap' },
   { to: '/petugas', label: 'Petugas' },
-  { to: '/template', label: 'Template' },
+  { to: '/template', label: 'Template Ibadah', admin: true },
 ]
-const JUDUL = { '/': 'Jadwal', '/rekap': 'Rekap', '/petugas': 'Petugas', '/template': 'Template', '/login': 'Login admin' }
+const JUDUL = { '/': 'Jadwal', '/rekap': 'Rekap', '/petugas': 'Petugas', '/template': 'Template Ibadah', '/login': 'Login admin' }
 
 export default function App() {
-  const { isAdmin, user, signOut } = useAuth()
+  const { isAdmin, user, loading, signOut } = useAuth()
+  // Menu khusus admin disembunyikan dari pengunjung biasa
+  const menu = MENU.filter((m) => !m.admin || isAdmin)
   const dlg = useDialog()
   const lokasi = useLocation()
   const [menuBuka, setMenuBuka] = useState(false)
@@ -70,7 +72,7 @@ export default function App() {
         </NavLink>
         <span className="page-name">{JUDUL[lokasi.pathname] ?? ''}</span>
         <nav>
-          {MENU.map((m) => <NavLink key={m.to} to={m.to} end={m.end}>{m.label}</NavLink>)}
+          {menu.map((m) => <NavLink key={m.to} to={m.to} end={m.end}>{m.label}</NavLink>)}
         </nav>
         <div className="auth">
           {user ? (
@@ -95,7 +97,7 @@ export default function App() {
         {menuBuka && (
           <div className="mobile-menu" id="menu-mobile">
             <nav>
-              {MENU.map((m) => <NavLink key={m.to} to={m.to} end={m.end}>{m.label}</NavLink>)}
+              {menu.map((m) => <NavLink key={m.to} to={m.to} end={m.end}>{m.label}</NavLink>)}
             </nav>
             <div className="mm-auth">
               {user ? (
@@ -119,7 +121,8 @@ export default function App() {
           <Route path="/" element={<Jadwal />} />
           <Route path="/rekap" element={<Rekap />} />
           <Route path="/petugas" element={<Petugas />} />
-          <Route path="/template" element={<Template />} />
+          {/* Khusus admin; tunggu status login selesai dimuat agar admin tidak terlempar saat refresh */}
+          <Route path="/template" element={loading ? null : isAdmin ? <Template /> : <Navigate to="/" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

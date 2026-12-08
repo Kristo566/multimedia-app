@@ -67,6 +67,13 @@ export const menitJam = (j) => {
 export const urutSesi = (a, b) => menitJam(a.jam) - menitJam(b.jam) || a.urutan - b.urutan
 export const tampilJam = (j) => (j ? j.replace(':', '.') : '')
 
+// Template boleh punya beberapa jam bawaan; disimpan di kolom `jam` sebagai teks dipisah koma, mis. "06.00, 18.00".
+// Template lama dengan satu jam tetap valid.
+const rapikanJam = (x) => { const m = /^(\d{1,2})[.:](\d{2})$/.exec(x.trim()); return m ? `${m[1].padStart(2, '0')}.${m[2]}` : x.trim() }
+export const daftarJam = (j) => [...new Set(String(j ?? '').split(',').map(rapikanJam).filter(Boolean))]
+  .sort((a, b) => menitJam(a) - menitJam(b))
+export const gabungJam = (list) => daftarJam(list.join(',')).join(', ')
+
 // ---- Ibadah rutin (dipakai tombol "Muat ibadah rutin") ----
 // Ubah daftar ini jika jadwal rutin berubah. Nama sesi & posisi diambil dari template di halaman Template:
 //   1) template yang namanya ada di `template` (nama sekarang + nama lama), atau
@@ -94,7 +101,7 @@ export function templateUntukRutin(rutin, templates) {
   }
   const kunci = (ps) => ps.map((p) => p.join(':')).sort().join('|')
   const target = kunci(rutin.fallback)
-  return templates.find((t) => menitJam(t.jam) === menitJam(rutin.jamTemplate)
+  return templates.find((t) => daftarJam(t.jam).some((j) => menitJam(j) === menitJam(rutin.jamTemplate))
     && kunci((t.posisi ?? []).map((p) => [p.posisi, !!p.utama])) === target)
 }
 export const namaRutin = (rutin, templates) => templateUntukRutin(rutin, templates)?.nama ?? rutin.nama

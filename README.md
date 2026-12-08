@@ -29,7 +29,8 @@ membuat akun. Meskipun ada yang mendaftar, mereka tetap tidak bisa menulis data 
 - **Jadwal**: tampilan satu bulan; per tanggal ada judul hari (Adven 2, Malam Natal), catatan (Req Bisa/Tidak Bisa),
   dan beberapa sesi. Cari nama untuk melihat "jadwal saya".
 - **Sesi dari template**: pilih template (IM, LS, KOREM, ...), posisi terisi otomatis, bisa ditambah/dihapus/diurutkan.
-  Tanda `*` = posisi utama.
+  Tanda `*` = posisi utama. Satu template boleh punya beberapa jam bawaan (mis. 06.00 dan 18.00); disimpan di kolom
+  `jam` sebagai teks dipisah koma, jadi tidak perlu migrasi database.
 - **Petugas multi-bidang** (Visual, Audio, Monitoring, Camera, Magang). Dropdown petugas di jadwal disaring
   sesuai bidang posisinya (bisa diabaikan dengan centang "tampilkan semua petugas").
 - **Peringatan**: posisi belum terisi, dan petugas ganda di jam yang sama pada hari yang sama.

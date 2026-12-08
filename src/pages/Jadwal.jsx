@@ -266,7 +266,7 @@ export default function Jadwal() {
                       </div>
                     )}
                   </div>
-                  {h.catatan && (
+                  {isAdmin && h.catatan && (
                     <div className="catatan">
                       <span>Catatan</span>
                       <p>{h.catatan}</p>

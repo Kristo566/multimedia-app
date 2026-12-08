@@ -380,14 +380,14 @@ table.list td.act .btns { justify-content: flex-end; flex-wrap: nowrap; }
 .switch-row b { display: block; color: var(--ink); font-weight: 600; font-size: .9rem; }
 .switch-row small { display: block; color: var(--muted); font-size: .78rem; font-weight: 400; margin-top: 2px; }
 
-.pos-editor { display: grid; gap: 8px; }
+.pos-editor { display: grid; gap: 8px; position: relative; }
 .pos-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) 40px 58px 30px; grid-template-areas: "pos star mv del"; gap: 8px; align-items: center; }
 .pos-grid.with-p { grid-template-columns: minmax(138px, 1fr) 40px minmax(0, 1fr) 58px 30px; grid-template-areas: "pos star ptg mv del"; }
 .c-pos { grid-area: pos; min-width: 0; } .c-star { grid-area: star; } .c-ptg { grid-area: ptg; min-width: 0; } .c-mv { grid-area: mv; } .c-del { grid-area: del; }
 .pos-head { font-size: .68rem; text-transform: uppercase; letter-spacing: .1em; color: var(--faint); font-weight: 700; padding: 0 11px; }
 .pos-head .c-star { text-align: center; letter-spacing: .06em; margin: 0 -4px; }
 .pos-head .c-pos, .pos-head .c-ptg { padding-left: 6px; }
-.pos-row { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; transition: border-color .15s; }
+.pos-row { position: relative; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; transition: border-color .15s; }
 .pos-row:hover { border-color: var(--line2); }
 .star-btn { width: 34px; height: 36px; justify-self: center; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--faint); cursor: pointer; font-size: 1.1rem; line-height: 1; transition: .15s; }
 .star-btn:hover { color: var(--amber); border-color: rgba(217,119,6,.5); }
@@ -490,3 +490,161 @@ select:focus {
 .catatan span { font-size: .66rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; color: var(--amber); padding-top: 3px; }
 .catatan p { color: #f3dcb8; font-size: .9rem; line-height: 1.5; white-space: pre-line; }
 @media (max-width: 640px) { .catatan { grid-template-columns: 1fr; gap: 2px; } }
+
+/* =====================================================================
+   Glass UI: latar berwarna + permukaan kaca buram (frosted).
+   Blur hanya di permukaan besar; elemen kecil di dalamnya cukup transparan
+   supaya scroll tetap ringan. Hapus blok ini untuk kembali ke tema datar.
+   ===================================================================== */
+:root {
+  --r: 16px;
+  --g-fill: rgba(255,255,255,.07);
+  --g-fill2: rgba(255,255,255,.085);
+  --g-line: rgba(255,255,255,.26);
+  --g-line2: rgba(255,255,255,.15);
+  --g-hi: inset 0 1px 0 rgba(255,255,255,.2);
+  --g-shadow: 0 8px 32px rgba(0,0,0,.28);
+  --g-pop: rgba(30,30,38,.78);
+  --g-blur: blur(18px) saturate(160%);
+  --line: rgba(255,255,255,.14); --line2: rgba(255,255,255,.24);
+  --card: rgba(255,255,255,.055); --card2: rgba(255,255,255,.07); --card3: rgba(255,255,255,.11);
+}
+body { background: transparent; }
+/* Latar: gradien tipis oranye muda + putih di atas dasar gelap */
+html { background: #101011; }
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(640px 520px at 90% 0%, rgba(255,178,122,.30), transparent 70%),
+    radial-gradient(560px 460px at 0% 8%, rgba(255,255,255,.10), transparent 70%),
+    radial-gradient(620px 520px at 8% 96%, rgba(255,190,140,.16), transparent 70%),
+    radial-gradient(520px 440px at 88% 100%, rgba(255,255,255,.07), transparent 70%);
+}
+
+/* Permukaan kaca besar */
+.topbar, .day, .stat, .card, .filter-bar, .modal, .drawer, .mobile-menu {
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+}
+.topbar { background: rgba(18,18,24,.5); border-bottom-color: var(--g-line); }
+.day, .stat, .card, .filter-bar { background: var(--g-fill); border-color: var(--g-line); box-shadow: var(--g-hi), var(--g-shadow); }
+.day { overflow: hidden; }
+.day.minggu { border-color: rgba(255,138,76,.6); } .day.khusus { border-color: rgba(245,177,74,.6); }
+.day-date { background: rgba(255,255,255,.04); border-right-color: var(--g-line2); }
+.day.minggu .day-date { background: rgba(255,122,48,.13); }
+.day.khusus .day-date { background: rgba(245,177,74,.12); }
+.stat.warn { background: rgba(245,177,74,.14); } .stat.bad { background: rgba(255,107,107,.14); }
+.filter-bar { background: rgba(255,122,48,.12); border-color: rgba(255,138,76,.6); }
+
+/* Elemen di dalam kaca: transparan saja, tanpa blur */
+.sesi { background: rgba(255,255,255,.045); border-color: var(--g-line2); box-shadow: var(--g-hi); }
+.sesi:hover { border-color: var(--g-line); }
+.plist li { background: rgba(255,255,255,.045); border-color: var(--g-line2); box-shadow: var(--g-hi); }
+.plist li:hover { border-color: var(--g-line); }
+.plist li:has(.empty) { background: transparent; box-shadow: none; }
+.plist li.bentrok { background: rgba(255,107,107,.14); }
+.pos-row, .dlg-items, .switch-row, .load-list { background: rgba(255,255,255,.05); border-color: var(--g-line2); box-shadow: var(--g-hi); }
+.load-item:hover { background: rgba(255,255,255,.08); }
+.load-item.here { background: rgba(255,122,48,.16); }
+
+/* Kontrol */
+.btn { background: var(--g-fill2); border-color: var(--g-line); box-shadow: var(--g-hi); }
+.btn:hover { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.24); }
+.btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+.btn.ghost:hover { background: rgba(255,255,255,.1); }
+.btn.primary { background: linear-gradient(180deg, rgba(255,128,64,.95), rgba(226,84,30,.95)); border-color: rgba(255,170,120,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px rgba(226,84,30,.35); }
+.btn.primary:hover { background: linear-gradient(180deg, #ff8f55, #ee5e25); border-color: rgba(255,190,150,.7); }
+.btn.add, .btn.add:hover { box-shadow: none; }
+.btn.add { background: transparent; }
+input, select, textarea, .search, .sel-trigger { background: rgba(255,255,255,.065); border-color: var(--g-line); box-shadow: var(--g-hi); }
+.sel-trigger:hover, select:hover, .chip:hover { border-color: rgba(255,255,255,.26); }
+.chip { border-color: var(--g-line); background: rgba(255,255,255,.04); }
+.chip.on { background: rgba(255,122,48,.2); border-color: rgba(255,138,76,.7); }
+.seg { background: rgba(255,255,255,.05); border-color: var(--g-line); }
+.seg button.on { background: rgba(255,122,48,.2); }
+.badge, .count { background: rgba(255,255,255,.1); }
+.tag { background: rgba(255,255,255,.09); }
+.t-magang { background: rgba(255,255,255,.1); }
+.switch .track { background: rgba(255,255,255,.1); border-color: var(--g-line); }
+.star-btn { background: rgba(255,255,255,.04); border-color: var(--g-line); }
+.star-btn.on { background: rgba(245,177,74,.2); }
+.catatan { background: rgba(245,177,74,.12); border-color: rgba(245,177,74,.3); border-left-color: #f5a53a; }
+.avatar { box-shadow: inset 0 1px 0 rgba(255,255,255,.2); }
+
+/* Daftar & tabel */
+table.list th { background: rgba(255,255,255,.04); color: rgba(255,255,255,.62); }
+.eyebrow, .pos-head { color: rgba(255,255,255,.55); }
+table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255,255,.06); }
+.barcell { background: rgba(255,255,255,.1); }
+
+/* Melayang: dropdown, modal, drawer */
+.sel-pop { background: var(--g-pop); border-color: var(--g-line); box-shadow: var(--g-hi), 0 18px 50px rgba(0,0,0,.5);
+  -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%); }
+.sel-item.active { background: rgba(255,255,255,.1); }
+.overlay { background: rgba(8,8,14,.5); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.modal { background: rgba(28,28,36,.72); border-color: var(--g-line); box-shadow: var(--g-hi), 0 30px 80px rgba(0,0,0,.5);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); }
+.modal-head, .actions { background: rgba(28,28,36,.6); border-color: var(--g-line2); }
+.drawer { background: rgba(24,24,32,.72); border-left-color: var(--g-line); box-shadow: var(--g-hi), -24px 0 60px rgba(0,0,0,.4);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); }
+.drawer-foot { background: rgba(255,255,255,.04); }
+.drawer-backdrop, .menu-backdrop { background: rgba(8,8,14,.45); }
+.mobile-menu { background: rgba(24,24,32,.8); }
+.sesi.editing { border-color: rgba(255,138,76,.8); box-shadow: var(--g-hi), 0 0 0 3px rgba(255,122,48,.16); }
+
+/* Tanpa dukungan blur, atau pengguna meminta transparansi dikurangi: permukaan dibuat lebih pekat */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar, .day, .stat, .card, .filter-bar { background: #1c1c22; }
+  .sel-pop, .modal, .drawer, .mobile-menu { background: #1f1f27; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .topbar, .day, .stat, .card, .filter-bar, .modal, .drawer, .mobile-menu, .sel-pop, .overlay {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .topbar, .day, .stat, .card, .filter-bar { background: #1c1c22; }
+  .sel-pop, .modal, .drawer, .mobile-menu { background: #1f1f27; }
+}
+
+/* ---------- Mobile: kartu sesi lebih lega (setelah blok glass supaya tidak tertimpa) ---------- */
+@media (max-width: 640px) {
+  .day-body { padding: 12px 12px 14px; }
+  .timeline { gap: 12px; }
+  .sesi { padding: 12px 16px 4px; border-radius: 14px; }
+  .sesi-head { margin: 0 0 6px; min-height: 32px; gap: 10px; }
+  /* Baris posisi: hanya garis pemisah, tanpa kotak/isi kaca per baris */
+  .plist li { background: transparent; box-shadow: none; border-radius: 0; border-top-color: var(--g-line2); padding: 10px 0; min-height: 44px; }
+  .plist li.bentrok, .plist li.hit { border-radius: 8px; border-top-color: transparent; padding-inline: 10px; margin-inline: -10px; }
+  .plist li.bentrok { background: rgba(255,107,107,.14); }
+  .plist li.hit { background: rgba(250,204,21,.16); box-shadow: none; }
+}
+
+/* ---------- Desktop: tepi kartu sesi & posisi lebih tegas (terutama sisi bawah) ---------- */
+@media (min-width: 641px) {
+  .sesi, .plist li { border-color: rgba(255,255,255,.26); }
+  .sesi { background: rgba(255,255,255,.06);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(255,255,255,.1), 0 4px 12px rgba(0,0,0,.35); }
+  .plist li { background: rgba(255,255,255,.07);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(255,255,255,.1), 0 2px 6px rgba(0,0,0,.35); }
+  .plist li:has(.empty) { background: transparent; box-shadow: none; border-color: rgba(232,176,79,.45); }
+  .plist li.bentrok { border-color: rgba(255,112,112,.7); }
+  .sesi:hover, .plist li:hover { border-color: rgba(255,255,255,.4); }
+  .sesi.editing { border-color: rgba(255,138,76,.85); }
+}
+
+/* ---------- Mobile: tepi kartu sesi tegas, sama seperti desktop ---------- */
+@media (max-width: 640px) {
+  .sesi { border-color: rgba(255,255,255,.26); background: rgba(255,255,255,.06);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(255,255,255,.1), 0 4px 12px rgba(0,0,0,.35); }
+  .sesi.editing { border-color: rgba(255,138,76,.85); }
+  .plist li { border-top-color: rgba(255,255,255,.16); }
+  .plist li.bentrok, .plist li.hit { border-top-color: transparent; }
+}
+
+/* ---------- Template: beberapa jam bawaan ---------- */
+.jam-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jam-input { display: inline-flex; align-items: center; gap: 2px; }
+.jam-input input { width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
+.jam-input .btn.small { width: 28px; height: 30px; padding: 0; }
+.tpl-title { row-gap: 4px; }
+.jam-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -6px; }
+.jam-pick .btn.on { border-color: var(--brand); color: var(--brand); }
