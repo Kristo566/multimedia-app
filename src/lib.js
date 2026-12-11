@@ -128,3 +128,40 @@ export function rencanaRutin(year, month, hariAda) {
   }
   return { rencana, dilewati, jumlahMinggu: hariMingguDiBulan(year, month).length }
 }
+
+// ---- Ekspor pesan (broadcast WhatsApp) ----
+// Sesi ibadah raya (IM, LS, Ibadah, KM ..., "Malam Tahun Baru LS", dst.) cukup ditulis dengan jamnya;
+// sesi lain (KOREM, Katekisasi, Seminar ...) ditulis lengkap dengan namanya.
+const IBADAH_UMUM = /^(ibadah|km\b.*|(.*\s)?(im|ls))$/i
+export const sesiIbadahUmum = (s) => IBADAH_UMUM.test((s.nama ?? '').trim())
+
+export const SAPAAN_PESAN = (bulan, tahun) =>
+  `Semangat Pagi! Berikut jadwal pelayanan Multimedia selama bulan ${NAMA_BULAN[bulan]} ${tahun} ya ✨`
+export const PENUTUP_PESAN =
+  'Mohon kehadirannya minimal 30 menit sebelum ibadah dimulai untuk koordinasi dan persiapan teknis. Tetap semangat melayani! 🙏'
+
+// hariList: [{ tanggal, judul, sesi: [{ nama, jam, penugasan: [{ posisi, utama, petugas_id }] }] }], nama: { petugas_id: nama }
+// Mengembalikan { teks, kosong } — `kosong` = jumlah posisi belum terisi yang dilewati.
+export function susunPesan(hariList, nama, tahun, bulan) {
+  const blok = []; let kosong = 0
+  for (const h of hariList) {
+    const baris = []
+    // Ibadah raya dulu, lalu sesi lain; masing-masing urut jam (sort stabil)
+    const sesi = [...h.sesi].sort((a, b) => sesiIbadahUmum(b) - sesiIbadahUmum(a) || urutSesi(a, b))
+    for (const s of sesi) {
+      const orang = []
+      for (const p of s.penugasan) {
+        if (!p.petugas_id) { kosong++; continue }
+        orang.push(`${nama[p.petugas_id] ?? '?'}${p.utama ? '*' : ''} (${p.posisi})`)
+      }
+      if (!orang.length) continue
+      const jam = tampilJam(s.jam)
+      const label = sesiIbadahUmum(s) ? (jam || s.nama) : `${s.nama}${jam ? ` (${jam})` : ''}`
+      baris.push(`${label}: ${orang.join(', ')}`)
+    }
+    if (!baris.length) continue
+    blok.push([labelTanggal(h.tanggal) + (h.judul ? ` (${h.judul})` : ''), ...baris].join('\n'))
+  }
+  const teks = [SAPAAN_PESAN(bulan, tahun), ...blok, PENUTUP_PESAN].join('\n\n')
+  return { teks, kosong, adaJadwal: blok.length > 0 }
+}

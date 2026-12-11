@@ -8,6 +8,7 @@ import { useDialog } from '../components/Dialog.jsx'
 import SesiEditor from '../components/SesiEditor.jsx'
 import HariEditor from '../components/HariEditor.jsx'
 import PetugasFilter from '../components/PetugasFilter.jsx'
+import ExportPesan from '../components/ExportPesan.jsx'
 
 const menitSama = (a, b) => menitJam(a) === menitJam(b)
 
@@ -36,6 +37,7 @@ export default function Jadwal() {
   const [editSesi, setEditSesi] = useState(null) // { hari, sesi|null }
   const [editHari, setEditHari] = useState(null) // { hari|null }
   const [busyRutin, setBusyRutin] = useState(false)
+  const [exportPesan, setExportPesan] = useState(false)
 
   const muat = useCallback(async () => {
     setErr('')
@@ -318,6 +320,15 @@ export default function Jadwal() {
       {editSesi && (
         <SesiEditor key={editSesi.sesi?.id ?? 'baru-' + editSesi.hari.id} {...editSesi} hariList={hariList} templates={templates} posisiList={posisiList} petugas={petugas}
           onClose={() => setEditSesi(null)} onSaved={() => { setEditSesi(null); muat() }} />
+      )}
+      {isAdmin && bulanDimuat === `${ym.y}-${ym.m}` && totalSesi > 0 && (
+        <div className="page-foot">
+          <button className="btn" onClick={() => setExportPesan(true)} title="Buat draf pesan jadwal bulan ini untuk dibroadcast (mis. WhatsApp)">✉ Export ke pesan</button>
+        </div>
+      )}
+
+      {exportPesan && (
+        <ExportPesan hariList={hariList} nama={nama} tahun={ym.y} bulan={ym.m} onClose={() => setExportPesan(false)} />
       )}
       {editHari && (
         <HariEditor hari={editHari.hari} fokus={editHari.fokus} defaultTanggal={toISO(new Date(ym.y, ym.m, 1))}

@@ -648,3 +648,7 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
 .tpl-title { row-gap: 4px; }
 .jam-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -6px; }
 .jam-pick .btn.on { border-color: var(--brand); color: var(--brand); }
+
+/* ---------- Export pesan ---------- */
+.pesan-draf { font: .88rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; min-height: 280px; white-space: pre-wrap; }
+.page-foot { display: flex; justify-content: center; margin: 28px 0 8px; }
