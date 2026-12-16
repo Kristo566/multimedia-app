@@ -651,7 +651,7 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
 
 /* ---------- Export pesan ---------- */
 .pesan-draf { font: .88rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; min-height: 280px; white-space: pre-wrap; }
-.page-foot { display: flex; justify-content: center; margin: 28px 0 8px; }
+.page-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 28px 0 8px; }
 
 /* =====================================================================
    Charcoal glass: bentuk & ukuran mengikuti desain acuan. Semua permukaan
@@ -845,3 +845,27 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
 .sum.warn { background: var(--amber-soft); color: var(--amber); } .sum.warn::before { background: var(--amber); } .sum.warn b { color: var(--amber); }
 .sum.bad { background: var(--danger-soft); color: var(--danger); } .sum.bad::before { background: var(--danger); } .sum.bad b { color: var(--danger); }
 @media (max-width: 640px) { .summary { gap: 6px 14px; font-size: .82rem; margin-bottom: 14px; } }
+
+/* ---------- Mobile: cegah isi melebar keluar kartu (terutama tampilan admin) ---------- */
+@media (max-width: 640px) {
+  /* Item grid/flex secara bawaan tidak mau lebih sempit dari isinya (nama sesi nowrap + tombol Edit/Hapus) */
+  .timeline { grid-template-columns: minmax(0, 1fr); }
+  .tl-item, .sesi { min-width: 0; max-width: 100%; }
+  .sesi-head { flex-wrap: wrap; row-gap: 2px; }
+  .sesi-head strong { min-width: 0; flex: 0 1 auto; white-space: normal; overflow-wrap: break-word; line-height: 1.25; }
+  .sesi-head .btns { flex: none; }
+
+  /* Tabel petugas (admin): nama + bidang di kiri, tombol di kanan, tanpa melebihi lebar kartu */
+  table.list tr:has(td.act) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nama act" "bidang act"; align-items: center; border-bottom: 1px solid var(--line); }
+  table.list tr:has(td.act):last-child { border-bottom: none; }
+  table.list tr:has(td.act) td { display: block; border-bottom: none; min-width: 0; }
+  table.list tr:has(td.act) td:nth-child(1) { grid-area: nama; padding-bottom: 2px; }
+  table.list tr:has(td.act) td:nth-child(2) { grid-area: bidang; padding: 0 8px 10px 14px; }
+  table.list tr:has(td.act) td.act { grid-area: act; }
+  table.list:has(td.act), table.list:has(td.act) tbody { display: block; }
+
+  /* Halaman Template: kolom tunggal tidak boleh lebih lebar dari layar */
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .tpl-main { grid-template-columns: minmax(0, 1fr); }
+  .tpl.inline .tpl-main { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; }
+}

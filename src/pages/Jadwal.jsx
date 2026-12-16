@@ -10,6 +10,7 @@ import HariEditor from '../components/HariEditor.jsx'
 import PetugasFilter from '../components/PetugasFilter.jsx'
 import ExportPesan from '../components/ExportPesan.jsx'
 import Ringkasan from '../components/Ringkasan.jsx'
+import { unduhExcel } from '../exportExcel.js'
 
 const menitSama = (a, b) => menitJam(a) === menitJam(b)
 
@@ -39,6 +40,7 @@ export default function Jadwal() {
   const [editHari, setEditHari] = useState(null) // { hari|null }
   const [busyRutin, setBusyRutin] = useState(false)
   const [exportPesan, setExportPesan] = useState(false)
+  const [busyExcel, setBusyExcel] = useState(false)
 
   const muat = useCallback(async () => {
     setErr('')
@@ -188,6 +190,16 @@ export default function Jadwal() {
     }
   }
 
+  async function exportExcel() {
+    setBusyExcel(true)
+    try {
+      await unduhExcel({ hariList, nama, petugas, tahun: ym.y, bulan: ym.m })
+    } catch (ex) {
+      await dlg.alert({ title: 'Gagal membuat Excel', message: ex.message || String(ex) })
+    }
+    setBusyExcel(false)
+  }
+
   const totalSesi = hariList.reduce((n, h) => n + h.sesi.length, 0)
 
   return (
@@ -325,6 +337,7 @@ export default function Jadwal() {
       {isAdmin && bulanDimuat === `${ym.y}-${ym.m}` && totalSesi > 0 && (
         <div className="page-foot">
           <button className="btn" onClick={() => setExportPesan(true)} title="Buat draf pesan jadwal bulan ini untuk dibroadcast (mis. WhatsApp)">✉ Export ke pesan</button>
+          <button className="btn" onClick={exportExcel} disabled={busyExcel} title="Unduh file Excel jadwal bulan ini beserta catatan hari dan catatan petugas">{busyExcel ? 'Menyiapkan...' : '⬇ Export lengkap (Excel)'}</button>
         </div>
       )}
 
