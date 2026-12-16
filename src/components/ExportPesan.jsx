@@ -34,7 +34,7 @@ export default function ExportPesan({ hariList, nama, tahun, bulan, onClose }) {
           <textarea ref={area} className="pesan-draf" rows={18} value={teks} onChange={(e) => setTeks(e.target.value)} spellCheck={false} />
           <span className="hint">
             Tanda * di samping nama = posisi utama.
-            {draf.kosong > 0 && ` ${draf.kosong} posisi yang belum terisi tidak dimasukkan.`}
+            {draf.kosong > 0 && ` Posisi yang belum terisi ditulis "- (Posisi)" (${draf.kosong} posisi).`}
             {!draf.adaJadwal && ' Belum ada petugas terisi bulan ini.'}
           </span>
         </label>

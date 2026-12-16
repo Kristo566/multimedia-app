@@ -836,3 +836,12 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
   .stat b { font-size: 1.15rem; }
   .stat span { font-size: .66rem; }
 }
+
+/* ---------- Ringkasan satu baris (pengganti kartu statistik) ---------- */
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0 0 20px; color: var(--muted); font-size: .9rem; }
+.summary b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; margin-right: 2px; }
+.sum.ok::before, .sum.warn::before, .sum.bad::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--ok); }
+.sum.warn, .sum.bad { padding: 3px 12px 3px 11px; border-radius: 99px; }
+.sum.warn { background: var(--amber-soft); color: var(--amber); } .sum.warn::before { background: var(--amber); } .sum.warn b { color: var(--amber); }
+.sum.bad { background: var(--danger-soft); color: var(--danger); } .sum.bad::before { background: var(--danger); } .sum.bad b { color: var(--danger); }
+@media (max-width: 640px) { .summary { gap: 6px 14px; font-size: .82rem; margin-bottom: 14px; } }

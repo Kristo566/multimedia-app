@@ -141,9 +141,9 @@ export const PENUTUP_PESAN =
   'Mohon kehadirannya minimal 30 menit sebelum ibadah dimulai untuk koordinasi dan persiapan teknis. Tetap semangat melayani! 🙏'
 
 // hariList: [{ tanggal, judul, sesi: [{ nama, jam, penugasan: [{ posisi, utama, petugas_id }] }] }], nama: { petugas_id: nama }
-// Mengembalikan { teks, kosong } — `kosong` = jumlah posisi belum terisi yang dilewati.
+// Mengembalikan { teks, kosong } — `kosong` = jumlah posisi belum terisi (ditulis "- (Posisi)" di pesan).
 export function susunPesan(hariList, nama, tahun, bulan) {
-  const blok = []; let kosong = 0
+  const blok = []; let kosong = 0; let terisi = 0
   for (const h of hariList) {
     const baris = []
     // Ibadah raya dulu, lalu sesi lain; masing-masing urut jam (sort stabil)
@@ -151,7 +151,8 @@ export function susunPesan(hariList, nama, tahun, bulan) {
     for (const s of sesi) {
       const orang = []
       for (const p of s.penugasan) {
-        if (!p.petugas_id) { kosong++; continue }
+        if (!p.petugas_id) { kosong++; orang.push(`- (${p.posisi})`); continue }
+        terisi++
         orang.push(`${nama[p.petugas_id] ?? '?'}${p.utama ? '*' : ''} (${p.posisi})`)
       }
       if (!orang.length) continue
@@ -163,5 +164,5 @@ export function susunPesan(hariList, nama, tahun, bulan) {
     blok.push([labelTanggal(h.tanggal) + (h.judul ? ` (${h.judul})` : ''), ...baris].join('\n'))
   }
   const teks = [SAPAAN_PESAN(bulan, tahun), ...blok, PENUTUP_PESAN].join('\n\n')
-  return { teks, kosong, adaJadwal: blok.length > 0 }
+  return { teks, kosong, adaJadwal: terisi > 0 }
 }

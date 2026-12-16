@@ -9,6 +9,7 @@ import SesiEditor from '../components/SesiEditor.jsx'
 import HariEditor from '../components/HariEditor.jsx'
 import PetugasFilter from '../components/PetugasFilter.jsx'
 import ExportPesan from '../components/ExportPesan.jsx'
+import Ringkasan from '../components/Ringkasan.jsx'
 
 const menitSama = (a, b) => menitJam(a) === menitJam(b)
 
@@ -222,19 +223,19 @@ export default function Jadwal() {
       )}
 
       {ringkasanPetugas ? (
-        <div className="stats">
-          <div className="stat"><b>{ringkasanPetugas.tugas}</b><span>tugas bulan ini</span></div>
-          <div className="stat"><b>{ringkasanPetugas.hari}</b><span>hari bertugas</span></div>
-          <div className="stat"><b>{ringkasanPetugas.utama}</b><span>posisi utama ★</span></div>
-          <div className={'stat' + (ringkasanPetugas.bentrok ? ' bad' : ' ok')}><b>{ringkasanPetugas.bentrok}</b><span>bentrok</span></div>
-        </div>
+        <Ringkasan items={[
+          { n: ringkasanPetugas.tugas, label: 'tugas bulan ini' },
+          { n: ringkasanPetugas.hari, label: 'hari bertugas' },
+          { n: ringkasanPetugas.utama, label: 'posisi utama ★' },
+          { n: ringkasanPetugas.bentrok, label: 'bentrok', tone: ringkasanPetugas.bentrok ? 'bad' : 'ok' },
+        ]} />
       ) : (
-        <div className="stats">
-          <div className="stat"><b>{hariList.length}</b><span>hari ibadah</span></div>
-          <div className="stat"><b>{totalSesi}</b><span>sesi</span></div>
-          <div className={'stat' + (ringkasan.kosong ? ' warn' : ' ok')}><b>{ringkasan.kosong}</b><span>posisi kosong</span></div>
-          <div className={'stat' + (ringkasan.bentrok ? ' bad' : ' ok')}><b>{ringkasan.bentrok}</b><span>bentrok</span></div>
-        </div>
+        <Ringkasan items={[
+          { n: hariList.length, label: 'hari ibadah' },
+          { n: totalSesi, label: 'sesi' },
+          { n: ringkasan.kosong, label: 'posisi kosong', tone: ringkasan.kosong ? 'warn' : 'ok' },
+          { n: ringkasan.bentrok, label: 'bentrok', tone: ringkasan.bentrok ? 'bad' : 'ok' },
+        ]} />
       )}
 
       {err && <p className="err">{err}</p>}

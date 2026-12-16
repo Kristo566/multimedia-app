@@ -4,6 +4,7 @@ import { BIDANG, NAMA_BULAN, rentangBulan } from '../lib.js'
 import { useAuth } from '../auth.jsx'
 import Avatar from '../components/Avatar.jsx'
 import Select from '../components/Select.jsx'
+import Ringkasan from '../components/Ringkasan.jsx'
 
 export default function Rekap() {
   const { isAdmin } = useAuth()
@@ -45,7 +46,7 @@ export default function Rekap() {
     <div>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Rekap beban tugas</div>
+          <div className="eyebrow">Rekap tugas</div>
           <div className="month-nav">
             <button className="btn icon" onClick={() => geser(-1)} aria-label="Bulan sebelumnya">‹</button>
             <h1>{NAMA_BULAN[ym.m]} <span>{ym.y}</span></h1>
@@ -59,12 +60,12 @@ export default function Rekap() {
           </div>
         )}
       </div>
-      <div className="stats">
-        <div className="stat"><b>{total}</b><span>total penugasan</span></div>
-        <div className="stat"><b>{baris.filter((b) => b.total > 0).length}</b><span>petugas bertugas</span></div>
-        <div className="stat"><b>{rata}</b><span>rata-rata / petugas</span></div>
-        <div className={'stat' + (baris.some((b) => b.total === 0) ? ' warn' : ' ok')}><b>{baris.filter((b) => b.total === 0).length}</b><span>belum dapat tugas</span></div>
-      </div>
+      <Ringkasan items={[
+        { n: total, label: 'total penugasan' },
+        { n: baris.filter((b) => b.total > 0).length, label: 'petugas bertugas' },
+        { n: rata, label: 'rata-rata / petugas' },
+        { n: baris.filter((b) => b.total === 0).length, label: 'belum dapat tugas', tone: baris.some((b) => b.total === 0) ? 'warn' : 'ok' },
+      ]} />
       {err && <p className="err">{err}</p>}
       {loading ? <p className="muted">Memuat...</p> : (
         <div className="card flush">
