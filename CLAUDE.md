@@ -29,7 +29,7 @@ python3 -I scripts/make_seed.py "Jadwal Petugas Multimedia.xlsx" 01_2027 supabas
 
 **Data access.** There is no API or data layer: pages and editor components call `supabase` (from [src/supabase.js](src/supabase.js)) directly and reload with their own `muat()` after a write. No client-side cache or global store; the only contexts are auth ([src/auth.jsx](src/auth.jsx)) and dialogs ([src/components/Dialog.jsx](src/components/Dialog.jsx)).
 
-**Security lives in the database.** [supabase/schema.sql](supabase/schema.sql) enables RLS: every data table is publicly readable, and writes require `is_admin()` (a row in `admin_users`). `isAdmin` in React only hides controls. Anything stored is readable by anyone with the anon key, including `catatan` fields that the UI shows only to admins.
+**Security lives in the database.** [supabase/schema.sql](supabase/schema.sql) enables RLS: writes require `is_admin()` (a row in `admin_users`). Master tables are publicly readable; `hari`, `sesi` and `penugasan` are public only for months listed in `publikasi` (other months are drafts). `isAdmin` in React only hides controls. Anything stored is readable by anyone with the anon key, including `catatan` fields that the UI shows only to admins.
 
 **Schema changes** have no migration tool. `schema.sql` is run by hand in the SQL Editor, and its `create policy` statements fail on a second run, so a change to an existing project needs a separate SQL snippet as well as the `schema.sql` edit.
 

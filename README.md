@@ -12,6 +12,10 @@ Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus
    ```sql
    insert into admin_users(user_id) select id from auth.users where email = 'email-admin@contoh.com';
    ```
+   Data awal dari `seed.sql` berstatus draft; tekan **Publikasikan** di halaman Jadwal agar terlihat pengunjung.
+
+   Database yang sudah berjalan sebelum ada status terbit: jalankan `supabase/migrasi_publikasi.sql` sekali
+   **sebelum** deploy. Bulan yang sudah berisi jadwal otomatis ditandai terbit.
 5. Di folder ini:
    ```bash
    cp .env.example .env     # isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (Project Settings > API)
@@ -45,6 +49,8 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 
 ### Khusus admin
 
+- **Draft / Terbit per bulan**: bulan baru berstatus draft dan hanya terlihat admin sampai tombol **Publikasikan**
+  ditekan. Penyembunyian dilakukan di database (RLS).
 - **Muat ibadah rutin**: menambahkan sesi 06.00, 10.00, dan 18.00 untuk setiap hari Minggu di bulan yang dibuka.
   Sesi yang jamnya sudah ada tidak diubah; petugas dibiarkan kosong.
 - **Hari dan sesi**: tambah, ubah, hapus. Sesi bisa dibuat dari template (IM, LS, KOREM, ...) sehingga posisi

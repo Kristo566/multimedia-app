@@ -69,8 +69,13 @@ create table if not exists penugasan (
 create index if not exists penugasan_sesi_idx on penugasan(sesi_id);
 create index if not exists penugasan_petugas_idx on penugasan(petugas_id);
 
+-- Bulan yang sudah diterbitkan ("2027-01"). Bulan tanpa baris di sini = draft, hanya terlihat admin.
+create table if not exists publikasi (
+  bulan text primary key check (bulan ~ '^\d{4}-\d{2}$')
+);
+
 -- ---------------------------------------------------------------------
--- Row Level Security: semua orang boleh BACA, hanya admin boleh TULIS
+-- Row Level Security: hanya admin boleh TULIS; jadwal hanya bisa dibaca publik bila bulannya sudah terbit
 -- ---------------------------------------------------------------------
 alter table admin_users  enable row level security;
 alter table petugas      enable row level security;
@@ -79,6 +84,7 @@ alter table template_sesi enable row level security;
 alter table hari         enable row level security;
 alter table sesi         enable row level security;
 alter table penugasan    enable row level security;
+alter table publikasi    enable row level security;
 
 create policy "admin_users: baca baris sendiri" on admin_users
   for select using (user_id = auth.uid());
@@ -86,11 +92,21 @@ create policy "admin_users: baca baris sendiri" on admin_users
 do $$
 declare t text;
 begin
-  foreach t in array array['petugas','posisi','template_sesi','hari','sesi','penugasan'] loop
+  foreach t in array array['petugas','posisi','template_sesi','publikasi'] loop
     execute format('create policy "%1$s: publik baca" on %1$s for select using (true)', t);
+  end loop;
+  foreach t in array array['petugas','posisi','template_sesi','publikasi','hari','sesi','penugasan'] loop
     execute format('create policy "%1$s: admin tulis" on %1$s for all using (is_admin()) with check (is_admin())', t);
   end loop;
 end $$;
+
+-- sesi & penugasan mengikuti hari: subquery di policy juga terkena RLS tabel yang dibaca
+create policy "hari: publik baca" on hari for select
+  using (is_admin() or exists (select 1 from publikasi p where p.bulan = to_char(hari.tanggal, 'YYYY-MM')));
+create policy "sesi: publik baca" on sesi for select
+  using (exists (select 1 from hari h where h.id = sesi.hari_id));
+create policy "penugasan: publik baca" on penugasan for select
+  using (exists (select 1 from sesi s where s.id = penugasan.sesi_id));
 
 -- ---------------------------------------------------------------------
 -- Menjadikan seseorang admin:

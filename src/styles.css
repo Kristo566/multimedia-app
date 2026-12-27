@@ -869,3 +869,14 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
   .tpl-main { grid-template-columns: minmax(0, 1fr); }
   .tpl.inline .tpl-main { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; }
 }
+
+/* ---------- Status terbit, hari ini & tanggal lewat ---------- */
+.terbit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; }
+.terbit-bar .ket { flex: 1; color: var(--muted); font-size: .88rem; }
+.badge.terbit { background: var(--ok-soft); color: var(--ok); }
+.badge.draft { background: var(--amber-soft); color: var(--amber); }
+.hari-ini { font-size: .68rem; font-weight: 700; color: var(--brand); text-transform: uppercase; letter-spacing: .06em; }
+@media (max-width: 640px) {
+  .day { scroll-margin-top: 62px; }
+  .day.lewat { opacity: .55; }
+}

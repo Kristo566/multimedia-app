@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, tampilJam, toISO, urutSesi } from '../lib.js'
+import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 import SesiEditor from '../components/SesiEditor.jsx'
@@ -13,6 +13,13 @@ import Ringkasan from '../components/Ringkasan.jsx'
 import { unduhExcel } from '../exportExcel.js'
 
 const menitSama = (a, b) => menitJam(a) === menitJam(b)
+
+// Filter petugas terakhir diingat di perangkat ini. localStorage bisa diblokir browser, jadi dibungkus try.
+const KUNCI_FILTER = 'jadwal.petugas'
+const filterTersimpan = () => { try { return localStorage.getItem(KUNCI_FILTER) || '' } catch { return '' } }
+const simpanFilter = (id) => {
+  try { if (id) localStorage.setItem(KUNCI_FILTER, id); else localStorage.removeItem(KUNCI_FILTER) } catch { /* abaikan */ }
+}
 
 export default function Jadwal() {
   const { isAdmin } = useAuth()
@@ -30,11 +37,22 @@ export default function Jadwal() {
   // Filter petugas disimpan di URL (?petugas=<id>) supaya tetap saat ganti bulan dan bisa dibagikan
   const [params, setParams] = useSearchParams()
   const filterId = params.get('petugas') || ''
-  const setFilterId = (id) => setParams((prev) => {
+  const ubahParam = (id) => setParams((prev) => {
     const n = new URLSearchParams(prev)
     if (id) n.set('petugas', id); else n.delete('petugas')
     return n
   }, { replace: true })
+  // Hanya pilihan sendiri yang diingat; membuka tautan orang lain tidak menimpanya
+  const setFilterId = (id) => { simpanFilter(id); ubahParam(id) }
+  useEffect(() => {
+    const id = filterTersimpan()
+    if (!filterId && id) ubahParam(id)
+  }, [filterId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [terbit, setTerbit] = useState(null) // null = belum diketahui
+  const [busyTerbit, setBusyTerbit] = useState(false)
+  const sudahGulir = useRef(null) // bulan yang sudah digulir ke jadwal terdekat
+  const kunciBulan = `${ym.y}-${pad(ym.m + 1)}`
+  const hariIni = toISO(now)
   const [disalin, setDisalin] = useState(false)
   const [editSesi, setEditSesi] = useState(null) // { hari, sesi|null }
   const [editHari, setEditHari] = useState(null) // { hari|null }
@@ -45,19 +63,21 @@ export default function Jadwal() {
   const muat = useCallback(async () => {
     setErr('')
     const [a, b] = rentangBulan(ym.y, ym.m)
-    const [h, p, ps, t] = await Promise.all([
+    const [h, p, ps, t, pub] = await Promise.all([
       supabase.from('hari').select('*, sesi(*, penugasan(*))').gte('tanggal', a).lte('tanggal', b).order('tanggal'),
       supabase.from('petugas').select('*').order('nama'),
       supabase.from('posisi').select('*').order('urutan'),
       supabase.from('template_sesi').select('*').order('nama'),
+      supabase.from('publikasi').select('bulan').eq('bulan', a.slice(0, 7)),
     ])
-    const e = h.error || p.error || ps.error || t.error
+    const e = h.error || p.error || ps.error || t.error || pub.error
     if (e) setErr(e.message)
     const hh = (h.data ?? []).map((x) => ({
       ...x,
       sesi: [...x.sesi].sort(urutSesi)
         .map((s) => ({ ...s, penugasan: [...s.penugasan].sort((q1, q2) => q1.urutan - q2.urutan) })),
     }))
+    setTerbit(pub.error ? null : pub.data.length > 0)
     setHariList(hh); setPetugas(p.data ?? []); setPosisiList(ps.data ?? []); setTemplates(t.data ?? [])
     setBulanDimuat(`${ym.y}-${ym.m}`)
   }, [ym])
@@ -136,6 +156,27 @@ export default function Jadwal() {
     if (ditambah > 0) await dlg.alert({ title: 'Ibadah rutin dimuat', message: `${ditambah} sesi ditambahkan ke ${NAMA_BULAN[ym.m]} ${ym.y}. Silakan isi petugasnya.` })
   }
 
+  async function ubahTerbit() {
+    const bulan = `${NAMA_BULAN[ym.m]} ${ym.y}`
+    const ok = await dlg.confirm(terbit
+      ? { title: `Tarik ${bulan} ke draft?`, message: 'Pengunjung tidak akan bisa melihat jadwal bulan ini sampai diterbitkan lagi.', confirmLabel: 'Tarik ke draft', danger: true }
+      : {
+          title: `Publikasikan ${bulan}?`,
+          message: 'Jadwal bulan ini akan bisa dilihat semua orang. Perubahan setelahnya juga langsung terlihat.',
+          items: [ringkasan.kosong && `${ringkasan.kosong} posisi masih kosong`, ringkasan.bentrok && `${ringkasan.bentrok} penugasan bentrok`].filter(Boolean),
+          confirmLabel: 'Publikasikan',
+        })
+    if (!ok) return
+    setBusyTerbit(true)
+    const { error } = terbit
+      ? await supabase.from('publikasi').delete().eq('bulan', kunciBulan)
+      : await supabase.from('publikasi').insert({ bulan: kunciBulan })
+    // 23505: admin lain sudah menerbitkannya lebih dulu
+    if (error && error.code !== '23505') await dlg.alert({ title: 'Gagal mengubah status', message: error.message })
+    await muat()
+    setBusyTerbit(false)
+  }
+
   async function hapusSesi(s) {
     if (!(await dlg.confirm({ title: 'Hapus sesi?', message: `Sesi ${s.nama} ${s.jam ? tampilJam(s.jam) : ''} beserta penugasannya akan dihapus.`, confirmLabel: 'Hapus', danger: true }))) return
     const { error } = await supabase.from('sesi').delete().eq('id', s.id)
@@ -180,6 +221,21 @@ export default function Jadwal() {
     return { tugas, utama, bentrok, hari }
   }, [hariList, filterId])
   const namaFilter = nama[filterId] ?? (filterId ? '?' : '')
+
+  // Petugas yang diingat sudah dihapus: lupakan supaya jadwal tidak tampak kosong
+  useEffect(() => {
+    if (filterId && filterId === filterTersimpan() && petugas.length && !nama[filterId]) setFilterId('')
+  }, [filterId, petugas, nama]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // HP: saat membuka bulan berjalan, langsung ke jadwal terdekat. Sekali per bulan, tidak saat memuat ulang.
+  useEffect(() => {
+    if (bulanDimuat !== `${ym.y}-${ym.m}`) { sudahGulir.current = null; return }
+    if (sudahGulir.current === bulanDimuat) return
+    sudahGulir.current = bulanDimuat
+    if (!hariIni.startsWith(kunciBulan) || !window.matchMedia('(max-width: 640px)').matches) return
+    const i = tampil.findIndex((h) => h.tanggal >= hariIni)
+    if (i > 0) document.querySelector(`[data-tanggal="${tampil[i].tanggal}"]`)?.scrollIntoView({ block: 'start' })
+  }, [bulanDimuat]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function salinTautan() {
     try {
@@ -250,9 +306,19 @@ export default function Jadwal() {
         ]} />
       )}
 
+      {isAdmin && terbit !== null && bulanDimuat === `${ym.y}-${ym.m}` && (
+        <div className="terbit-bar">
+          <span className={'badge ' + (terbit ? 'terbit' : 'draft')}>{terbit ? 'Terbit' : 'Draft'}</span>
+          <span className="ket">{terbit ? 'Bisa dilihat semua orang.' : 'Hanya terlihat oleh admin.'}</span>
+          <button className={'btn small' + (terbit ? '' : ' primary')} onClick={ubahTerbit} disabled={busyTerbit || (!terbit && totalSesi === 0)}>
+            {terbit ? 'Tarik ke draft' : 'Publikasikan'}
+          </button>
+        </div>
+      )}
+
       {err && <p className="err">{err}</p>}
       {bulanDimuat !== `${ym.y}-${ym.m}` ? <p className="muted">Memuat...</p> : tampil.length === 0 ? (
-        <div className="card empty">{filterId ? `${namaFilter} tidak bertugas di ${NAMA_BULAN[ym.m]} ${ym.y}.` : 'Belum ada jadwal bulan ini.'}{isAdmin && !filterId && <div className="empty-cta"><button className="btn primary" onClick={muatRutin} disabled={busyRutin}>↻ Muat ibadah rutin</button></div>}</div>
+        <div className="card empty">{filterId ? `${namaFilter} tidak bertugas di ${NAMA_BULAN[ym.m]} ${ym.y}.` : isAdmin ? 'Belum ada jadwal bulan ini.' : 'Belum ada jadwal yang diterbitkan untuk bulan ini.'}{isAdmin && !filterId && <div className="empty-cta"><button className="btn primary" onClick={muatRutin} disabled={busyRutin}>↻ Muat ibadah rutin</button></div>}</div>
       ) : (
         <div className="hari-list">
           {tampil.map((h) => {
@@ -260,11 +326,12 @@ export default function Jadwal() {
             const t = bagianTanggal(h.tanggal)
             const kelas = h.judul ? 'khusus' : t.idx === 0 ? 'minggu' : ''
             return (
-              <section className={'day ' + kelas} key={h.id}>
+              <section className={'day ' + kelas + (h.tanggal < hariIni ? ' lewat' : '')} key={h.id} data-tanggal={h.tanggal}>
                 <div className="day-date">
                   <span className="dow">{t.dow}</span>
                   <span className="dnum">{t.hari}</span>
                   <span className="mon">{t.bln}</span>
+                  {h.tanggal === hariIni && <span className="hari-ini">Hari ini</span>}
                 </div>
                 <div className="day-body">
                   <div className="day-head">
