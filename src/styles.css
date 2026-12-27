@@ -877,6 +877,17 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
 .badge.draft { background: var(--amber-soft); color: var(--amber); }
 .hari-ini { font-size: .68rem; font-weight: 700; color: var(--brand); text-transform: uppercase; letter-spacing: .06em; }
 @media (max-width: 640px) {
-  .day { scroll-margin-top: 62px; }
-  .day.lewat { opacity: .55; }
+  .day, .day-ringkas { scroll-margin-top: 62px; }
 }
+.day-toggle { flex: none; width: 28px; height: 28px; padding: 0; background: none; border: 0; border-radius: 8px;
+  color: var(--muted); font: inherit; cursor: pointer; }
+.day-toggle:hover { color: var(--ink); }
+.day-toggle .panah, .day-ringkas .panah { display: inline-block; width: 10px; font-size: 1.2rem; line-height: 1; transition: transform .15s; }
+.day-toggle[aria-expanded="true"] .panah { transform: rotate(90deg); }
+.day-ringkas { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 16px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--hair); border-radius: 12px; color: var(--muted); font: inherit; font-size: .9rem; text-align: left; }
+.day-ringkas:hover { color: var(--ink); border-color: var(--line2); }
+.day-ringkas .tgl { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.day-ringkas .judul-ringkas { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .day-head { justify-content: flex-start; } }
+.day-ringkas.lewat .tgl { color: var(--muted); }

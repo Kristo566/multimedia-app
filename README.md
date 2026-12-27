@@ -43,6 +43,7 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 - **Jadwal**: tampilan satu bulan; per tanggal ada judul hari (Adven 2, Malam Natal) dan beberapa sesi.
 - **Filter petugas**: pilih nama untuk melihat "jadwal saya" beserta ringkasan tugasnya. Tombol **Salin tautan**
   menghasilkan link yang langsung membuka jadwal petugas itu.
+- **Buka/tutup per hari**: tanggal yang sudah lewat tertutup secara bawaan.
 - **Peringatan**: posisi belum terisi, dan petugas ganda di jam yang sama pada hari yang sama.
 - **Rekap**: jumlah tugas per petugas per bulan (pengganti COUNTIF/Leaderboard di Excel).
 - **Petugas**: daftar petugas beserta bidangnya (Visual, Audio, Monitoring, Camera, Magang).

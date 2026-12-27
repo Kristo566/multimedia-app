@@ -57,6 +57,8 @@ export default function Jadwal() {
   const [editSesi, setEditSesi] = useState(null) // { hari, sesi|null }
   const [editHari, setEditHari] = useState(null) // { hari|null }
   const [busyRutin, setBusyRutin] = useState(false)
+  // Buka/tutup per hari; hanya menyimpan yang diubah pengguna. Bawaan: hari yang sudah lewat tertutup.
+  const [bukaHari, setBukaHari] = useState({})
   const [exportPesan, setExportPesan] = useState(false)
   const [busyExcel, setBusyExcel] = useState(false)
 
@@ -325,8 +327,20 @@ export default function Jadwal() {
             const w = hitungPeringatan(h)
             const t = bagianTanggal(h.tanggal)
             const kelas = h.judul ? 'khusus' : t.idx === 0 ? 'minggu' : ''
+            const lewat = h.tanggal < hariIni
+            const buka = bukaHari[h.id] ?? !lewat
+            const aturBuka = (v) => setBukaHari((m) => ({ ...m, [h.id]: v }))
+            // Tertutup: cukup satu baris; tombol admin & detail muncul setelah dibuka
+            if (!buka) return (
+              <button type="button" className={'day-ringkas ' + kelas + (lewat ? ' lewat' : '')} key={h.id} data-tanggal={h.tanggal}
+                onClick={() => aturBuka(true)} aria-expanded={false}>
+                <span className="panah" aria-hidden="true">›</span>
+                <span className="tgl">{t.dow}, {t.hari} {t.bln}</span>
+                <span className="judul-ringkas">{h.judul}</span>
+              </button>
+            )
             return (
-              <section className={'day ' + kelas + (h.tanggal < hariIni ? ' lewat' : '')} key={h.id} data-tanggal={h.tanggal}>
+              <section className={'day ' + kelas + (lewat ? ' lewat' : '')} key={h.id} data-tanggal={h.tanggal}>
                 <div className="day-date">
                   <span className="dow">{t.dow}</span>
                   <span className="dnum">{t.hari}</span>
@@ -336,13 +350,17 @@ export default function Jadwal() {
                 <div className="day-body">
                   <div className="day-head">
                     <div className="day-title">
+                      <button type="button" className="day-toggle" onClick={() => aturBuka(false)} aria-expanded
+                        aria-label={`Tutup jadwal ${labelTanggal(h.tanggal)}`}>
+                        <span className="panah" aria-hidden="true">›</span>
+                      </button>
                       {h.judul && <span className="judul">{h.judul}</span>}
                       <h3>{labelTanggal(h.tanggal)}</h3>
                     </div>
                     {isAdmin && (
                       <div className="btns">
                         {!h.catatan && <button className="btn small ghost" onClick={() => setEditHari({ hari: h, fokus: 'catatan' })}>+ Catatan</button>}
-                        <button className="btn small" onClick={() => setEditSesi({ hari: h, sesi: null })}>+ Sesi</button>
+                        <button className="btn small" onClick={() => { aturBuka(true); setEditSesi({ hari: h, sesi: null }) }}>+ Sesi</button>
                         <button className="btn small" onClick={() => setEditHari({ hari: h })}>Edit</button>
                         <button className="btn small danger" onClick={() => hapusHari(h)}>Hapus</button>
                       </div>
