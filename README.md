@@ -1,7 +1,7 @@
 # Jadwal Petugas Multimedia
 
-Web app (React + Vite + Supabase) pengganti Excel jadwal multimedia.
-User hanya melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus.
+Web app (React + Vite + Supabase) untuk jadwal tim multimedia GKI Depok, pengganti jadwal di Excel.
+Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus.
 
 ## Setup (sekitar 10 menit)
 
@@ -18,29 +18,63 @@ User hanya melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus.
    npm install
    npm run dev              # buka http://localhost:5173
    ```
-6. Deploy: `npm run build`, lalu upload folder `dist/` ke Vercel, Netlify, atau Cloudflare Pages
-   (isi dua environment variable yang sama).
 
 Tips: di Authentication > Providers, matikan "Allow new users to sign up" agar orang lain tidak bisa
 membuat akun. Meskipun ada yang mendaftar, mereka tetap tidak bisa menulis data karena bukan admin (RLS).
 
+## Deploy
+
+```bash
+npm run build      # hasil di folder dist/
+npm run preview    # coba hasil build di lokal
+```
+
+Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment variable yang sama seperti di `.env`.
+`vercel.json` sudah mengarahkan semua alamat ke `index.html` (di hosting lain, atur rewrite serupa).
+
 ## Fitur
 
-- **Jadwal**: tampilan satu bulan; per tanggal ada judul hari (Adven 2, Malam Natal), catatan (Req Bisa/Tidak Bisa),
-  dan beberapa sesi. Cari nama untuk melihat "jadwal saya".
-- **Sesi dari template**: pilih template (IM, LS, KOREM, ...), posisi terisi otomatis, bisa ditambah/dihapus/diurutkan.
-  Tanda `*` = posisi utama. Satu template boleh punya beberapa jam bawaan (mis. 06.00 dan 18.00); disimpan di kolom
-  `jam` sebagai teks dipisah koma, jadi tidak perlu migrasi database.
-- **Petugas multi-bidang** (Visual, Audio, Monitoring, Camera, Magang). Dropdown petugas di jadwal disaring
-  sesuai bidang posisinya (bisa diabaikan dengan centang "tampilkan semua petugas").
+### Untuk semua orang
+
+- **Jadwal**: tampilan satu bulan; per tanggal ada judul hari (Adven 2, Malam Natal) dan beberapa sesi.
+- **Filter petugas**: pilih nama untuk melihat "jadwal saya" beserta ringkasan tugasnya. Tombol **Salin tautan**
+  menghasilkan link yang langsung membuka jadwal petugas itu.
 - **Peringatan**: posisi belum terisi, dan petugas ganda di jam yang sama pada hari yang sama.
 - **Rekap**: jumlah tugas per petugas per bulan (pengganti COUNTIF/Leaderboard di Excel).
-- **Template & Posisi**: kelola template sesi, daftar posisi, dan bidang yang boleh mengisi tiap posisi.
+- **Petugas**: daftar petugas beserta bidangnya (Visual, Audio, Monitoring, Camera, Magang).
+
+### Khusus admin
+
+- **Muat ibadah rutin**: menambahkan sesi 06.00, 10.00, dan 18.00 untuk setiap hari Minggu di bulan yang dibuka.
+  Sesi yang jamnya sudah ada tidak diubah; petugas dibiarkan kosong.
+- **Hari dan sesi**: tambah, ubah, hapus. Sesi bisa dibuat dari template (IM, LS, KOREM, ...) sehingga posisi
+  terisi otomatis, lalu bisa ditambah, dihapus, atau diurutkan. Tanda ★ = posisi utama.
+- **Pilih petugas**: daftar disaring sesuai bidang posisinya (bisa diabaikan dengan "Tampilkan semua petugas"),
+  dilengkapi beban tugas tiap petugas di bulan itu.
+- **Catatan per hari** (mis. Req Bisa/Tidak Bisa).
+- **Export ke pesan**: draf pesan broadcast WhatsApp untuk satu bulan, bisa diedit sebelum disalin.
+- **Export lengkap (Excel)**: jadwal satu bulan beserta catatan hari dan catatan petugas.
+- **Petugas**: tambah, ubah, nonaktifkan, hapus.
+- **Template Ibadah**: kelola template sesi, daftar posisi, dan bidang yang boleh mengisi tiap posisi.
+  Satu template boleh punya beberapa jam bawaan (mis. 06.00 dan 18.00).
+
+> Catatan hari dan catatan petugas hanya disembunyikan di tampilan; datanya tetap bisa dibaca lewat API Supabase.
+> Jangan menulis hal yang bersifat pribadi di sana.
 
 ## Import bulan lain dari Excel
+
+Butuh Python 3 dengan `openpyxl` (`pip install openpyxl`). Argumen: file Excel, nama sheet, file SQL hasil.
 
 ```bash
 python3 -I scripts/make_seed.py "Jadwal Petugas Multimedia.xlsx" 01_2027 supabase/seed_01_2027.sql
 ```
-Jalankan hasilnya di SQL Editor satu kali per bulan. Petugas yang sudah ada tidak diduplikasi, dan penugasan
-otomatis menautkan petugas berdasarkan nama. Jika tanggal sudah ada, hari itu dilewati.
+
+Jalankan hasilnya di SQL Editor **satu kali saja**. Petugas yang sudah ada tidak diduplikasi, dan penugasan
+otomatis menautkan petugas berdasarkan nama.
+
+> Jika tanggalnya sudah ada di jadwal, sesi dari Excel tetap ditambahkan ke tanggal itu. Menjalankan file yang
+> sama dua kali akan menggandakan sesi.
+
+## Pengembangan
+
+Arsitektur dan konvensi kode dijelaskan di [CLAUDE.md](CLAUDE.md).
