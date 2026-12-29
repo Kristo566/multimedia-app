@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi } from '../lib.js'
+import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi, halanganHari, statusPada } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
+import MenuAksi from '../components/MenuAksi.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 import SesiEditor from '../components/SesiEditor.jsx'
 import HariEditor from '../components/HariEditor.jsx'
@@ -61,6 +62,8 @@ export default function Jadwal() {
   const [bukaHari, setBukaHari] = useState({})
   const [exportPesan, setExportPesan] = useState(false)
   const [busyExcel, setBusyExcel] = useState(false)
+  // Isian form ketersediaan (hanya admin yang bisa membacanya). null = belum tersedia.
+  const [sedia, setSedia] = useState(null)
 
   const muat = useCallback(async () => {
     setErr('')
@@ -81,8 +84,16 @@ export default function Jadwal() {
     }))
     setTerbit(pub.error ? null : pub.data.length > 0)
     setHariList(hh); setPetugas(p.data ?? []); setPosisiList(ps.data ?? []); setTemplates(t.data ?? [])
+    // Gagal (mis. migrasi belum dijalankan) tidak boleh mengganggu jadwal
+    if (isAdmin) {
+      const [k, i] = await Promise.all([
+        supabase.from('ketersediaan').select('*').gte('tanggal', a).lte('tanggal', b),
+        supabase.from('isian_form').select('petugas_id').eq('bulan', a.slice(0, 7)),
+      ])
+      setSedia(k.error || i.error ? null : { tidak: k.data, sudah: new Set(i.data.map((x) => x.petugas_id)) })
+    } else setSedia(null)
     setBulanDimuat(`${ym.y}-${ym.m}`)
-  }, [ym])
+  }, [ym, isAdmin])
 
   useEffect(() => { muat() }, [muat])
 
@@ -94,6 +105,15 @@ export default function Jadwal() {
     hariList.forEach((h) => { const w = hitungPeringatan(h); kosong += w.kosong.size; bentrok += w.bentrok.size })
     return { kosong, bentrok }
   }, [hariList])
+
+  // Penugasan yang petugasnya menandai tidak bisa (hanya admin)
+  const salahPasang = useMemo(() => {
+    if (!isAdmin || !sedia) return 0
+    let n = 0
+    for (const h of hariList) for (const s of h.sesi) for (const p of s.penugasan)
+      if (p.petugas_id && statusPada(sedia.tidak, p.petugas_id, h.tanggal, s.jam) === 'tidak') n++
+    return n
+  }, [isAdmin, sedia, hariList])
 
   async function muatRutin() {
     const { rencana, dilewati, jumlahMinggu } = rencanaRutin(ym.y, ym.m, hariList)
@@ -305,6 +325,7 @@ export default function Jadwal() {
           { n: totalSesi, label: 'sesi' },
           { n: ringkasan.kosong, label: 'posisi kosong', tone: ringkasan.kosong ? 'warn' : 'ok' },
           { n: ringkasan.bentrok, label: 'bentrok', tone: ringkasan.bentrok ? 'bad' : 'ok' },
+          ...(salahPasang ? [{ n: salahPasang, label: 'ditugaskan tapi tidak bisa', tone: 'bad' }] : []),
         ]} />
       )}
 
@@ -317,6 +338,18 @@ export default function Jadwal() {
           </button>
         </div>
       )}
+
+      {/* Status form cukup sekali per bulan; bulan yang sudah lewat tidak perlu */}
+      {isAdmin && sedia && bulanDimuat === `${ym.y}-${ym.m}` && kunciBulan >= hariIni.slice(0, 7) && totalSesi > 0 && (() => {
+        const aktif = petugas.filter((p) => p.aktif)
+        const sudah = aktif.filter((p) => sedia.sudah.has(p.id)).length
+        return (
+          <div className="sedia-bar">
+            <span><b>Form ketersediaan</b> {sudah} dari {aktif.length} petugas sudah isi</span>
+            <Link className="btn small" to={`/ketersediaan?bulan=${kunciBulan}`}>Lihat rekap</Link>
+          </div>
+        )
+      })()}
 
       {err && <p className="err">{err}</p>}
       {bulanDimuat !== `${ym.y}-${ym.m}` ? <p className="muted">Memuat...</p> : tampil.length === 0 ? (
@@ -342,6 +375,11 @@ export default function Jadwal() {
             return (
               <section className={'day ' + kelas + (lewat ? ' lewat' : '')} key={h.id} data-tanggal={h.tanggal}>
                 <div className="day-date">
+                  {/* Layar sempit: seluruh bar tanggal bisa diketuk untuk menutup */}
+                  <button type="button" className="date-toggle only-sm" onClick={() => aturBuka(false)} aria-expanded
+                    aria-label={`Tutup jadwal ${labelTanggal(h.tanggal)}`}>
+                    <span className="panah" aria-hidden="true">›</span>
+                  </button>
                   <span className="dow">{t.dow}</span>
                   <span className="dnum">{t.hari}</span>
                   <span className="mon">{t.bln}</span>
@@ -358,11 +396,21 @@ export default function Jadwal() {
                       <h3>{labelTanggal(h.tanggal)}</h3>
                     </div>
                     {isAdmin && (
-                      <div className="btns">
+                      <div className="btns hide-sm">
                         {!h.catatan && <button className="btn small ghost" onClick={() => setEditHari({ hari: h, fokus: 'catatan' })}>+ Catatan</button>}
                         <button className="btn small" onClick={() => { aturBuka(true); setEditSesi({ hari: h, sesi: null }) }}>+ Sesi</button>
                         <button className="btn small" onClick={() => setEditHari({ hari: h })}>Edit</button>
                         <button className="btn small danger" onClick={() => hapusHari(h)}>Hapus</button>
+                      </div>
+                    )}
+                    {isAdmin && (
+                      <div className="day-actions only-sm">
+                        <button className="btn small" onClick={() => setEditSesi({ hari: h, sesi: null })}>+ Sesi</button>
+                        <MenuAksi judul={labelTanggal(h.tanggal)} items={[
+                          { label: h.catatan ? 'Ubah catatan' : 'Tambah catatan', onClick: () => setEditHari({ hari: h, fokus: 'catatan' }) },
+                          { label: 'Edit hari', onClick: () => setEditHari({ hari: h }) },
+                          { label: 'Hapus hari', danger: true, onClick: () => hapusHari(h) },
+                        ]} />
                       </div>
                     )}
                   </div>
@@ -372,6 +420,16 @@ export default function Jadwal() {
                       <p>{h.catatan}</p>
                     </div>
                   )}
+                  {isAdmin && sedia && (() => {
+                    const daftar = halanganHari(sedia.tidak, h.tanggal).filter((x) => nama[x.petugas_id])
+                    if (!daftar.length) return null
+                    return (
+                      <div className="sedia-info">
+                        <span>Tidak bisa / ragu</span>
+                        {daftar.map((x) => <b className={'tag halangan ' + x.status} key={x.petugas_id + x.status}>{x.status === 'ragu' ? '? ' : '✕ '}{nama[x.petugas_id]}{x.jam.length ? ` · ${x.jam.join(', ')}` : ''}</b>)}
+                      </div>
+                    )
+                  })()}
                   <ol className="timeline">
                     {h.sesi.map((s) => (
                       <li className="tl-item" key={s.id}>
@@ -382,9 +440,17 @@ export default function Jadwal() {
                             {s.jam && <span className="jam sesi-jam">{tampilJam(s.jam)}</span>}
                             <strong>{s.nama}</strong>
                             {isAdmin && (
-                              <span className="btns">
+                              <span className="btns hide-sm">
                                 <button className="btn small ghost" onClick={() => setEditSesi({ hari: h, sesi: s })}>Edit</button>
                                 <button className="btn small ghost danger" onClick={() => hapusSesi(s)}>Hapus</button>
+                              </span>
+                            )}
+                            {isAdmin && (
+                              <span className="sesi-aksi only-sm">
+                                <MenuAksi judul={[s.nama, s.jam && tampilJam(s.jam)].filter(Boolean).join(' · ')} items={[
+                                  { label: 'Edit sesi', onClick: () => setEditSesi({ hari: h, sesi: s }) },
+                                  { label: 'Hapus sesi', danger: true, onClick: () => hapusSesi(s) },
+                                ]} />
                               </span>
                             )}
                           </div>
@@ -392,12 +458,14 @@ export default function Jadwal() {
                             {s.penugasan.map((p) => {
                               const kosong = w.kosong.has(p.id), bentrok = w.bentrok.has(p.id)
                               const hit = filterId && p.petugas_id === filterId
+                              const absen = isAdmin && sedia && p.petugas_id && statusPada(sedia.tidak, p.petugas_id, h.tanggal, s.jam)
                               return (
                                 <li key={p.id} className={(hit ? 'hit ' : '') + (bentrok ? 'bentrok' : '')}>
                                   <span className="plabel">{p.posisi}{p.utama && <i className="star" title="Posisi utama / penanggung jawab">★</i>}</span>
                                   <span className="pname">
                                     {p.petugas_id ? (<><Avatar nama={nama[p.petugas_id] ?? '?'} /><span>{nama[p.petugas_id] ?? '?'}</span></>) : <span className="empty">Belum terisi</span>}
                                     {bentrok && <span className="warn-ico" title="Petugas ini juga bertugas di sesi lain pada jam yang sama">⚠</span>}
+                                    {absen && <span className={'absen ' + absen} title={`Petugas menandai ${absen === 'ragu' ? 'ragu' : 'tidak bisa'} pada jam ini`}>{absen === 'ragu' ? 'ragu' : 'tidak bisa'}</span>}
                                   </span>
                                 </li>
                               )
@@ -416,7 +484,7 @@ export default function Jadwal() {
       )}
 
       {editSesi && (
-        <SesiEditor key={editSesi.sesi?.id ?? 'baru-' + editSesi.hari.id} {...editSesi} hariList={hariList} templates={templates} posisiList={posisiList} petugas={petugas}
+        <SesiEditor key={editSesi.sesi?.id ?? 'baru-' + editSesi.hari.id} {...editSesi} hariList={hariList} templates={templates} posisiList={posisiList} petugas={petugas} halangan={sedia?.tidak}
           onClose={() => setEditSesi(null)} onSaved={() => { setEditSesi(null); muat() }} />
       )}
       {isAdmin && bulanDimuat === `${ym.y}-${ym.m}` && totalSesi > 0 && (

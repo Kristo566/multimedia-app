@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../supabase.js'
-import { BIDANG, NAMA_BULAN, daftarJam, menitJam, parseTanggal } from '../lib.js'
+import { BIDANG, NAMA_BULAN, daftarJam, menitJam, parseTanggal, statusPada } from '../lib.js'
 import Drawer from './Drawer.jsx'
 import Avatar from './Avatar.jsx'
 import PosisiEditor from './PosisiEditor.jsx'
 import Select from './Select.jsx'
+import { useDialog } from './Dialog.jsx'
 
 // sesi: sesi yang diedit (null = baru). hari: hari induk. hariList: seluruh hari di bulan yang sedang dibuka.
-export default function SesiEditor({ hari, sesi, hariList, templates, posisiList, petugas, onClose, onSaved }) {
+// halangan: isian form ketersediaan bulan itu (lihat statusPada di lib.js).
+export default function SesiEditor({ hari, sesi, hariList, templates, posisiList, petugas, halangan, onClose, onSaved }) {
+  const dlg = useDialog()
   const [tplId, setTplId] = useState('')
   const [nama, setNama] = useState(sesi?.nama ?? '')
   const [jam, setJam] = useState(sesi?.jam ?? '')
@@ -56,6 +59,18 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
     return set
   }, [hari, sesi, jam])
 
+  // Petugas yang menandai tidak bisa / ragu pada tanggal & jam sesi ini: { id: 'tidak' | 'ragu' }
+  const absen = useMemo(() => {
+    const m = {}
+    for (const p of petugas) {
+      const st = statusPada(halangan ?? [], p.id, hari.tanggal, jam)
+      if (st) m[p.id] = st
+    }
+    return m
+  }, [halangan, petugas, hari.tanggal, jam])
+  const terpasang = (status) => petugas.filter((p) => diSesiIni.has(p.id) && absen[p.id] === status).map((p) => p.nama)
+  const pasangTidak = terpasang('tidak'), pasangRagu = terpasang('ragu')
+
   const daftarBeban = useMemo(() => {
     const q = cari.trim().toLowerCase()
     return petugas
@@ -77,6 +92,15 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
   async function simpan(e) {
     e.preventDefault()
     if (!nama.trim()) return setErr('Nama sesi wajib diisi.')
+    if (pasangTidak.length) {
+      const ok = await dlg.confirm({
+        title: 'Ada petugas yang tidak bisa',
+        message: 'Mereka menandai tidak bisa pada jadwal ini. Tetap simpan?',
+        items: pasangTidak,
+        confirmLabel: 'Tetap simpan', cancelLabel: 'Periksa lagi', danger: true,
+      })
+      if (!ok) return
+    }
     setBusy(true); setErr('')
     try {
       let sesiId = sesi?.id
@@ -139,7 +163,9 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
               </label>
             </div>
             <PosisiEditor rows={rows} setRows={setRows} posisiList={posisiList} petugas={petugas} withPetugas
-              tampilSemua={tampilSemua} beban={beban} bentrokIds={bentrokIds} />
+              tampilSemua={tampilSemua} beban={beban} bentrokIds={bentrokIds} absen={absen} />
+            {pasangTidak.length > 0 && <p className="peringatan tidak" role="alert">✕ Tidak bisa tapi ditugaskan: <b>{pasangTidak.join(', ')}</b></p>}
+            {pasangRagu.length > 0 && <p className="peringatan ragu">? Masih ragu: <b>{pasangRagu.join(', ')}</b></p>}
             {bentrokIds.size > 0 && <p className="hint">⚠ menandai petugas yang sudah bertugas di sesi lain pada jam yang sama hari ini.</p>}
           </div>
 

@@ -5,7 +5,7 @@ import { useEffect } from 'react'
 export default function Drawer({ title, subtitle, onClose, children }) {
   useEffect(() => {
     document.body.classList.add('drawer-open')
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('.overlay')) onClose() }
     window.addEventListener('keydown', onKey)
     return () => { document.body.classList.remove('drawer-open'); window.removeEventListener('keydown', onKey) }
   }, [onClose])

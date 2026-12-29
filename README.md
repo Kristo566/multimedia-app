@@ -16,6 +16,9 @@ Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus
 
    Database yang sudah berjalan sebelum ada status terbit: jalankan `supabase/migrasi_publikasi.sql` sekali
    **sebelum** deploy. Bulan yang sudah berisi jadwal otomatis ditandai terbit.
+
+   Database yang sudah berjalan sebelum ada form ketersediaan: jalankan `supabase/migrasi_ketersediaan.sql`
+   **sebelum** deploy. File ini aman dijalankan ulang, dan perlu dijalankan lagi setiap kali isinya berubah.
 5. Di folder ini:
    ```bash
    cp .env.example .env     # isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (Project Settings > API)
@@ -50,6 +53,7 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 
 ### Khusus admin
 
+- **Ketersediaan**: bagikan form ke petugas dan lihat rekapnya (lihat [Form ketersediaan](#form-ketersediaan)).
 - **Draft / Terbit per bulan**: bulan baru berstatus draft dan hanya terlihat admin sampai tombol **Publikasikan**
   ditekan. Penyembunyian dilakukan di database (RLS).
 - **Muat ibadah rutin**: menambahkan sesi 06.00, 10.00, dan 18.00 untuk setiap hari Minggu di bulan yang dibuka.
@@ -67,6 +71,37 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 
 > Catatan hari dan catatan petugas hanya disembunyikan di tampilan; datanya tetap bisa dibaca lewat API Supabase.
 > Jangan menulis hal yang bersifat pribadi di sana.
+
+## Form ketersediaan
+
+Petugas memberi tahu kapan tidak bisa melayani lewat link pribadi, tanpa login. Yang tidak mengisi dianggap bisa.
+
+### Alur pengurus
+
+1. Siapkan sesi bulan yang dituju dulu (mis. **Muat ibadah rutin**), supaya form tidak kosong.
+2. Buka **Ketersediaan**, pilih bulan, lalu **Salin link** tiap petugas dan kirim. Salin dari web yang sudah online;
+   link yang disalin dari `localhost` tidak bisa dibuka orang lain.
+3. Pantau yang sudah mengisi (tampil paling atas). Tab **Per tanggal** berisi siapa yang tidak bisa atau ragu.
+4. Di halaman **Jadwal**, tanda **tidak bisa / ragu** muncul di kartu hari dan di samping petugas yang sudah dipasang.
+5. Saat menyusun jadwal, pilihan petugas diberi tanda **tidak bisa / ragu**. Menyimpan sesi berisi petugas yang
+   tidak bisa meminta konfirmasi dulu, dan jumlahnya tampil di ringkasan atas halaman Jadwal.
+
+**Ganti** membuat link baru dan mematikan link lama. Siapa pun yang memegang link bisa mengisi atas nama petugas itu,
+jadi kirim secara pribadi, jangan ke grup.
+
+### Yang dilihat petugas
+
+- Per jadwal: **Bisa**, **Ragu**, atau **Tidak**, ditambah catatan opsional untuk pengurus.
+- Pilihan cepat:
+  - **Off satu bulan**.
+  - **Off per minggu** (Senin–Minggu), boleh lebih dari satu.
+  - **Hanya bisa KM** 1, 2, 3, atau kombinasinya. Hanya mengubah kebaktian Minggu (sesi bernama "KM ...");
+    kegiatan lain tidak diubah.
+- Perubahan baru tersimpan setelah menekan **Simpan**, dan bisa diubah lagi lewat link yang sama.
+  Bulan yang sudah lewat tidak bisa disimpan.
+
+Isian disimpan di tabel terpisah yang hanya bisa dibaca admin; petugas mengaksesnya lewat fungsi database
+dengan token di link.
 
 ## Import bulan lain dari Excel
 

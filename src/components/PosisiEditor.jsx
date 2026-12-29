@@ -29,7 +29,7 @@ const useStabil = (obj) => {
   return ref.current
 }
 
-const Baris = memo(function Baris({ r, i, pertama, terakhir, grid, withPetugas, tampilSemua, petugas, posisiList, beban, bentrokIds, upd, del, move }) {
+const Baris = memo(function Baris({ r, i, pertama, terakhir, grid, withPetugas, tampilSemua, petugas, posisiList, beban, bentrokIds, absen, upd, del, move }) {
   const opsi = withPetugas ? petugasUntukPosisi(petugas, posisiList, r.posisi, tampilSemua) : []
   // pastikan petugas terpilih tetap tampil meski di luar bidang
   const terpilih = petugas.find((p) => p.id === r.petugas_id)
@@ -50,10 +50,10 @@ const Baris = memo(function Baris({ r, i, pertama, terakhir, grid, withPetugas, 
           options={[
             { value: '', label: 'Kosong', dim: true },
             ...daftar.map((p) => {
-              const bentrok = bentrokIds?.has(p.id)
+              const bentrok = bentrokIds?.has(p.id), halangan = absen?.[p.id]
               return {
-                value: p.id, label: p.nama, icon: <Avatar nama={p.nama} size={20} />, warn: bentrok,
-                meta: [bentrok && '⚠ jam sama', beban && `${beban[p.id] ?? 0}×`].filter(Boolean).join(' · ') || undefined,
+                value: p.id, label: p.nama, icon: <Avatar nama={p.nama} size={20} />, warn: bentrok || !!halangan,
+                meta: [halangan && (halangan === 'ragu' ? '? ragu' : '✕ tidak'), bentrok && '⚠ jam sama', beban && !halangan && `${beban[p.id] ?? 0}×`].filter(Boolean).join(' · ') || undefined,
               }
             }),
           ]} />
@@ -67,7 +67,7 @@ const Baris = memo(function Baris({ r, i, pertama, terakhir, grid, withPetugas, 
   )
 })
 
-export default function PosisiEditor({ rows, setRows, posisiList, petugas, withPetugas, tampilSemua, beban: bebanProp, bentrokIds }) {
+export default function PosisiEditor({ rows, setRows, posisiList, petugas, withPetugas, tampilSemua, beban: bebanProp, bentrokIds, absen }) {
   const wrapRef = useRef(null)
   const prevTop = useRef(new Map()) // key -> offsetTop (posisi layout, tanpa transform)
   const movedKey = useRef(null)
@@ -142,7 +142,7 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
           {rows.map((r, i) => (
             <Baris key={keyOf(r)} r={r} i={i} pertama={i === 0} terakhir={i === rows.length - 1} grid={grid}
               withPetugas={withPetugas} tampilSemua={tampilSemua} petugas={petugas} posisiList={posisiList}
-              beban={beban} bentrokIds={bentrokIds} upd={upd} del={del} move={move} />
+              beban={beban} bentrokIds={bentrokIds} absen={absen} upd={upd} del={del} move={move} />
           ))}
         </>
       )}

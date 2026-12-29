@@ -166,3 +166,41 @@ export function susunPesan(hariList, nama, tahun, bulan) {
   const teks = [SAPAAN_PESAN(bulan, tahun), ...blok, PENUTUP_PESAN].join('\n\n')
   return { teks, kosong, adaJadwal: terisi > 0 }
 }
+
+// ---- Ketersediaan petugas (dari form /isi/:token) ----
+export const kunciBulan = (y, m /* 0-based */) => `${y}-${pad(m + 1)}`
+export function bulanBerikut(dari = new Date()) {
+  const d = new Date(dari.getFullYear(), dari.getMonth() + 1, 1)
+  return { y: d.getFullYear(), m: d.getMonth() }
+}
+// Jam disamakan bentuknya ("6:00" = "06.00"); sesi tanpa jam = ''
+export const kunciJam = (j) => (menitJam(j) === 99999 ? (j ?? '').trim() : rapikanJam(j))
+
+// Jam-jam sesi pada satu hari, tanpa duplikat
+export const jamSehari = (sesi) => [...new Set((sesi ?? []).map((s) => kunciJam(s.jam)))]
+  .sort((a, b) => menitJam(a) - menitJam(b))
+
+// baris: [{ petugas_id, tanggal, jam, status: 'tidak' | 'ragu' }]; jam '' = seharian
+// Mengembalikan 'tidak', 'ragu', atau null (bisa)
+export function statusPada(baris, petugasId, tanggal, jam) {
+  const cocok = baris.filter((k) =>
+    k.petugas_id === petugasId && k.tanggal === tanggal && (k.jam === '' || kunciJam(k.jam) === kunciJam(jam)))
+  if (!cocok.length) return null
+  return cocok.every((k) => k.status === 'ragu') ? 'ragu' : 'tidak'
+}
+
+// Siapa saja yang tidak bisa / ragu pada satu tanggal: [{ petugas_id, status, jam: ['06.00'] }], jam kosong = seharian.
+// Yang tidak bisa lebih dulu, lalu yang ragu.
+export function halanganHari(baris, tanggal) {
+  const m = new Map()
+  for (const k of baris) {
+    if (k.tanggal !== tanggal) continue
+    const status = k.status === 'ragu' ? 'ragu' : 'tidak'
+    const kunci = `${k.petugas_id}|${status}`
+    if (!m.has(kunci)) m.set(kunci, { petugas_id: k.petugas_id, status, jam: [] })
+    m.get(kunci).jam.push(k.jam)
+  }
+  return [...m.values()]
+    .map((x) => ({ ...x, jam: x.jam.includes('') ? [] : x.jam.sort((a, b) => menitJam(a) - menitJam(b)) }))
+    .sort((a, b) => (a.status === 'ragu') - (b.status === 'ragu'))
+}
