@@ -520,6 +520,9 @@ body::before {
     radial-gradient(620px 520px at 0% 100%, rgba(40,90,205,.12), transparent 70%),
     radial-gradient(560px 440px at 100% 98%, rgba(220,100,36,.06), transparent 70%);
 }
+/* Safari iPhone: toolbar melayang berada di luar area elemen fixed, jadi latar dilebihkan ke bawah
+   supaya tidak tampak terpotong di sana */
+@supports (height: 100lvh) { body::before { bottom: auto; height: calc(100lvh + 120px); } }
 
 /* Permukaan kaca besar */
 .topbar, .day, .stat, .card, .filter-bar, .modal, .drawer, .mobile-menu {
