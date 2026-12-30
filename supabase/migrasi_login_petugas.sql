@@ -174,13 +174,12 @@ begin
   if v_id is null then raise exception 'sesi berakhir'; end if;
   -- Nomor wajib: 4 digit terakhirnya adalah password
   if p_wa is null or p_wa !~ '^628\d{7,11}$' then raise exception 'nomor tidak valid'; end if;
-  if p_aktif is null then raise exception 'status tidak valid'; end if;
 
   select wa into v_lama from data_petugas where petugas_id = v_id;
   insert into data_petugas (petugas_id, nama_lengkap, wa)
   values (v_id, nullif(left(trim(coalesce(p_nama_lengkap, '')), 100), ''), p_wa)
   on conflict (petugas_id) do update set nama_lengkap = excluded.nama_lengkap, wa = excluded.wa;
-  update petugas set aktif = p_aktif where id = v_id;
+  -- p_aktif diabaikan: status aktif hanya diubah admin
   -- Nomor ganti = password ganti: perangkat lain harus masuk lagi
   if v_lama is distinct from p_wa then
     delete from sesi_petugas where petugas_id = v_id and token <> p_sesi;

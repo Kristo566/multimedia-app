@@ -255,6 +255,8 @@ export default function Jadwal() {
     sudahDiri.current = true
     if (!isAdmin && !filterId) ubahParam(diriId)
   }, [diriId, memuatAuth]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Tampilan petugas lebih ringkas: tanpa tanda posisi utama dan tanpa judul di hari yang tertutup
+  const sebagaiPetugas = Boolean(sesi) && !isAdmin
 
   // Petugas yang diingat sudah dihapus: lupakan supaya jadwal tidak tampak kosong
   useEffect(() => {
@@ -296,7 +298,9 @@ export default function Jadwal() {
     <div>
       <div className="page-head">
         <div>
-          <div className="eyebrow">Jadwal bulanan</div>
+          <div className="eyebrow">{sebagaiPetugas && filterId && filterId === diriId
+            ? 'Kapan saja kamu bertugas'
+            : 'Jadwal bulanan'}</div>
           <div className="month-nav">
             <button className="btn icon" onClick={() => geser(-1)} aria-label="Bulan sebelumnya">‹</button>
             <h1>{NAMA_BULAN[ym.m]} <span>{ym.y}</span></h1>
@@ -328,7 +332,7 @@ export default function Jadwal() {
         <Ringkasan items={[
           { n: ringkasanPetugas.tugas, label: 'tugas bulan ini' },
           { n: ringkasanPetugas.hari, label: 'hari bertugas' },
-          { n: ringkasanPetugas.utama, label: 'posisi utama ★' },
+          ...(sebagaiPetugas ? [] : [{ n: ringkasanPetugas.utama, label: 'posisi utama ★' }]),
           { n: ringkasanPetugas.bentrok, label: 'bentrok', tone: ringkasanPetugas.bentrok ? 'bad' : 'ok' },
         ]} />
       ) : (
@@ -381,7 +385,7 @@ export default function Jadwal() {
                 onClick={() => aturBuka(true)} aria-expanded={false}>
                 <span className="panah" aria-hidden="true">›</span>
                 <span className="tgl">{t.dow}, {t.hari} {t.bln}</span>
-                <span className="judul-ringkas">{h.judul}</span>
+                {!sebagaiPetugas && <span className="judul-ringkas">{h.judul}</span>}
               </button>
             )
             return (
@@ -473,7 +477,7 @@ export default function Jadwal() {
                               const absen = isAdmin && sedia && p.petugas_id && statusPada(sedia.tidak, p.petugas_id, h.tanggal, s.jam)
                               return (
                                 <li key={p.id} className={(hit ? 'hit ' : '') + (bentrok ? 'bentrok' : '')}>
-                                  <span className="plabel">{p.posisi}{p.utama && <i className="star" title="Posisi utama / penanggung jawab">★</i>}</span>
+                                  <span className="plabel">{p.posisi}{p.utama && !sebagaiPetugas && <i className="star" title="Posisi utama / penanggung jawab">★</i>}</span>
                                   <span className="pname">
                                     {p.petugas_id ? (<><Avatar nama={nama[p.petugas_id] ?? '?'} /><span>{nama[p.petugas_id] ?? '?'}</span></>) : <span className="empty">Belum terisi</span>}
                                     {bentrok && <span className="warn-ico" title="Petugas ini juga bertugas di sesi lain pada jam yang sama">⚠</span>}

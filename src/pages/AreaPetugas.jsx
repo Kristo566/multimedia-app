@@ -12,7 +12,6 @@ function Profil() {
   const dlg = useDialog()
   const [lengkap, setLengkap] = useState(profil.nama_lengkap ?? '')
   const [wa, setWa] = useState(nomorLokal(profil.wa))
-  const [aktif, setAktif] = useState(profil.aktif)
   const [err, setErr] = useState('')
   const [status, setStatus] = useState('') // '' | 'simpan' | 'ok'
   const ubah = (set) => (v) => { set(v); setStatus(''); setErr('') }
@@ -23,11 +22,8 @@ function Profil() {
     if (nomorWa(wa) !== profil.wa && !(await dlg.confirm({
       title: 'Ganti nomor WhatsApp?', message: `Password login kamu berubah menjadi ${wa.slice(-4)}.`, confirmLabel: 'Ganti nomor',
     }))) return
-    if (profil.aktif && !aktif && !(await dlg.confirm({
-      title: 'Jadi nonaktif?', message: 'Kamu tidak akan dipilih saat jadwal disusun. Bisa diaktifkan lagi dari sini.', confirmLabel: 'Nonaktifkan', danger: true,
-    }))) return
     setStatus('simpan'); setErr('')
-    const { error } = await supabase.rpc('profil_simpan', { p_sesi: sesi, p_nama_lengkap: lengkap, p_wa: nomorWa(wa), p_aktif: aktif })
+    const { error } = await supabase.rpc('profil_simpan', { p_sesi: sesi, p_nama_lengkap: lengkap, p_wa: nomorWa(wa), p_aktif: profil.aktif })
     if (error?.message.includes('sesi berakhir')) return masuk(null)
     if (error) { setErr(`Gagal menyimpan. Coba lagi, atau hubungi pengurus. (${error.message})`); setStatus(''); return }
     await muatProfil()
@@ -44,10 +40,6 @@ function Profil() {
         </span>
       </label>
       <p className="hint">4 digit terakhir nomor ini menjadi password kamu.</p>
-      <label className="switch-row">
-        <span><b>Aktif</b><small>Bisa dipilih saat jadwal disusun</small></span>
-        <span className="switch"><input type="checkbox" checked={aktif} onChange={(e) => ubah(setAktif)(e.target.checked)} /><span className="track" /></span>
-      </label>
       {err && <p className="err">{err}</p>}
       {status === 'ok' && <p className="isi-ok">✓ Tersimpan.</p>}
       <button className="btn primary" disabled={status === 'simpan'}>{status === 'simpan' ? 'Menyimpan...' : 'Simpan'}</button>
@@ -86,7 +78,7 @@ export default function AreaPetugas() {
       </div>
       {/* Form ketersediaan tetap terpasang saat pindah tab, supaya pilihan yang belum disimpan tidak hilang */}
       <div hidden={tab !== 'sedia'}>
-        {profil.aktif ? <IsiForm /> : <div className="card empty">Kamu sedang nonaktif. Aktifkan dulu di tab Profil untuk mengisi ketersediaan.</div>}
+        {profil.aktif ? <IsiForm /> : <div className="card empty">Kamu sedang nonaktif. Hubungi pengurus untuk mengisi ketersediaan.</div>}
       </div>
       {tab === 'profil' && <Profil />}
     </div>

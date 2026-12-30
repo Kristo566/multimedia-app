@@ -82,12 +82,12 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 | Tipe | Cara masuk | Bisa apa |
 | --- | --- | --- |
 | Tanpa login | — | Melihat jadwal, rekap, dan daftar petugas |
-| Petugas | **Masuk** > Petugas: pilih nama, password 4 digit terakhir nomor WA | Mengisi ketersediaan sendiri; mengubah nama lengkap, nomor WhatsApp, dan status aktif sendiri |
+| Petugas | **Masuk** > Petugas: pilih nama, password 4 digit terakhir nomor WA | Mengisi ketersediaan sendiri; mengubah nama lengkap dan nomor WhatsApp sendiri |
 | Admin | **Masuk** > Admin: email dan password | Semua pengelolaan |
 
 Login dari tombol **Masuk** membuka halaman Jadwal; login dari link ketersediaan tetap di halaman ketersediaan.
 Setelah login petugas, halaman Jadwal otomatis difilter ke jadwalnya sendiri (filter bisa dilepas), dan nama serta
-tombol **Keluar** ada di kanan atas. Petugas yang menonaktifkan diri tetap bisa login untuk mengaktifkan lagi. Mengganti nomor WhatsApp mengganti password.
+tombol **Keluar** ada di kanan atas. Status aktif hanya diubah admin; petugas nonaktif tidak bisa mengisi ketersediaan. Mengganti nomor WhatsApp mengganti password.
 
 ## Form ketersediaan
 
@@ -118,8 +118,8 @@ terjamin kerahasiaannya.
 - Pilihan cepat:
   - **Off satu bulan**.
   - **Off per minggu** (Senin–Minggu), boleh lebih dari satu.
-  - **Hanya bisa KM** 1, 2, 3, atau kombinasinya. Hanya mengubah kebaktian Minggu (sesi bernama "KM ...");
-    kegiatan lain tidak diubah.
+  - **Tidak bisa di KM** 1, 2, 3, atau kombinasinya. Hanya mengubah kebaktian Minggu (sesi bernama "KM ...")
+    pada jam yang dipilih; jam dan kegiatan lain tidak diubah.
 - Perubahan baru tersimpan setelah menekan **Simpan**, dan bisa diubah lagi lewat link yang sama.
   Bulan yang sudah lewat tidak bisa disimpan.
 

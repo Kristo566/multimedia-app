@@ -18,11 +18,11 @@ const IkonKeluar = () => <svg {...ikon}><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 
 
 const MENU = [
   { to: '/', label: 'Jadwal', end: true, ikon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18" /></> },
-  { to: '/akun', label: 'Akun saya', petugas: true, ikon: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></> },
+  { to: '/ketersediaan', label: 'Ketersediaan', admin: true, ikon: <><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" /></> },
   { to: '/rekap', label: 'Rekap', ikon: <path d="M5 20V11M12 20V4M19 20v-6" /> },
   { to: '/petugas', label: 'Petugas', ikon: <><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4.5a4 4 0 0 1 0 7M18 15.5c2.5.7 4 2.6 4 5.5" /></> },
-  { to: '/ketersediaan', label: 'Ketersediaan', admin: true, ikon: <><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" /></> },
   { to: '/template', label: 'Template Ibadah', admin: true, ikon: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></> },
+  { to: '/akun', label: 'Profil', petugas: true, ikon: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></> },
 ]
 const JUDUL = { '/': 'Jadwal', '/rekap': 'Rekap', '/petugas': 'Petugas', '/ketersediaan': 'Ketersediaan', '/template': 'Template Ibadah', '/login': 'Masuk', '/akun/ketersediaan': 'Ketersediaan saya', '/akun/profil': 'Profil' }
 
@@ -98,8 +98,8 @@ export default function App() {
             </>
           ) : sesi ? (
             <>
-              <NavLink to="/akun" className="btn small auth-btn" title="Akun saya" aria-label="Akun saya">
-                <IkonUser /><span className="hide-sm">{profil?.nama ?? 'Akun saya'}</span>
+              <NavLink to="/akun" className="btn small auth-btn" title="Profil" aria-label="Profil">
+                <IkonUser /><span className="hide-sm">{profil?.nama ?? 'Profil'}</span>
               </NavLink>
               <button type="button" className="btn small auth-btn" onClick={logoutPetugas} title="Keluar" aria-label="Keluar">
                 <IkonKeluar /><span className="hide-sm">Keluar</span>
@@ -137,7 +137,7 @@ export default function App() {
                 </>
               ) : sesi ? (
                 <>
-                  <NavLink to="/akun" className="btn small auth-btn"><IkonUser /> {profil?.nama ?? 'Akun saya'}</NavLink>
+                  <NavLink to="/akun" className="btn small auth-btn"><IkonUser /> {profil?.nama ?? 'Profil'}</NavLink>
                   <button type="button" className="btn small" onClick={logoutPetugas}><IkonKeluar /> Keluar</button>
                 </>
               ) : (

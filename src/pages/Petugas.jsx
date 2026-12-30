@@ -110,9 +110,7 @@ export default function Petugas() {
   }
 
   const adaWa = (p) => Boolean(tambahan?.[p.id]?.wa)
-  // Hitungan WA hanya untuk yang aktif: itu yang perlu ditagih
-  const aktif = list.filter((p) => p.aktif)
-  const belumWa = aktif.filter((p) => !adaWa(p)).length
+  const nAktif = list.filter((p) => p.aktif).length
   const tampil = list.filter((p) => (!tambahan || !saringWa || (p.aktif && (saringWa === 'sudah') === adaWa(p))) && (!bidang || p.bidang?.includes(bidang)) && `${p.nama} ${tambahan?.[p.id]?.nama_lengkap ?? ''}`.toLowerCase().includes(cari.trim().toLowerCase()))
 
   return (
@@ -132,12 +130,10 @@ export default function Petugas() {
         </div>
       </div>
       {err && <p className="err">{err}</p>}
-      {!loading && tambahan && (
+      {!loading && isAdmin && (
         <Ringkasan items={[
-          { n: aktif.length - belumWa, label: 'sudah ada no. WA' },
-          { n: belumWa, label: 'belum', tone: belumWa ? 'warn' : 'ok' },
-          // Supaya jumlahnya cocok dengan angka di judul
-          ...(list.length > aktif.length ? [{ n: list.length - aktif.length, label: 'nonaktif' }] : []),
+          { n: nAktif, label: 'aktif' },
+          { n: list.length - nAktif, label: 'tidak aktif' },
         ]} />
       )}
       {loading ? <p className="muted">Memuat...</p> : tampil.length === 0 ? <div className="card empty">Tidak ada petugas yang cocok.</div> : (

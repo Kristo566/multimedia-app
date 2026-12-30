@@ -95,11 +95,11 @@ export default function IsiForm() {
     return { slot, label: labelMinggu(senin), off: slot.length > 0 && slot.every(off) }
   })
   const offSebulan = semua.length > 0 && semua.every(off)
-  // Minggu yang di-off penuh tidak ikut menentukan pilihan KM
-  const slotAktif = offSebulan ? semua : minggu.filter((w) => !w.off).flatMap((w) => w.slot)
+  // Minggu yang di-off penuh tidak ikut menentukan pilihan KM, kecuali tidak ada minggu lain
+  const slotMingguAktif = minggu.filter((w) => !w.off).flatMap((w) => w.slot)
+  const slotAktif = slotMingguAktif.some(slotKm) ? slotMingguAktif : semua
   const jamKm = [...new Set(semua.filter(slotKm).map((s) => s.jam))].sort((a, b) => menitJam(a) - menitJam(b))
-  const kmBisa = jamKm.filter((j) => !slotAktif.filter((s) => slotKm(s) && s.jam === j).every(off))
-  const kmDipilih = kmBisa.length < jamKm.length ? kmBisa : [] // kosong = tidak dibatasi
+  const kmTidak = jamKm.filter((j) => slotAktif.filter((s) => slotKm(s) && s.jam === j).every(off))
 
   function aturBanyak(slot, nilai) {
     setStatus(''); setKotor(true)
@@ -109,16 +109,23 @@ export default function IsiForm() {
       return n
     })
   }
-  const offBulan = () => aturBanyak(semua, () => (offSebulan ? 'bisa' : 'tidak'))
-  // Saat minggu diaktifkan lagi, batasan KM yang sedang dipilih tetap berlaku
-  const offMinggu = (w) => aturBanyak(w.slot, (s) => (!w.off || (kmDipilih.length && slotKm(s) && !kmDipilih.includes(s.jam)) ? 'tidak' : 'bisa'))
-  function hanyaKm(jam) {
-    const baru = kmDipilih.includes(jam) ? kmDipilih.filter((j) => j !== jam) : [...kmDipilih, jam]
-    aturBanyak(slotAktif.filter(slotKm), (s) => {
-      if (baru.length && !baru.includes(s.jam)) return 'tidak'
-      return pilih.get(s.k) === 'ragu' ? null : 'bisa' // Ragu yang sudah dipilih tidak ditimpa
-    })
+  // Menyalakan menimpa semua pilihan, jadi ditanya dulu; mematikan langsung saja
+  async function offBulan() {
+    if (!offSebulan && !(await dlg.confirm({
+      title: 'Libur sebulan penuh?',
+      message: `Semua jadwal ${NAMA_BULAN[Number(bulan.slice(5)) - 1]} ${bulan.slice(0, 4)} ditandai Tidak, menggantikan pilihanmu sebelumnya.`,
+      confirmLabel: 'Ya, libur', danger: true,
+    }))) return
+    aturBanyak(semua, () => (offSebulan ? 'bisa' : 'tidak'))
   }
+  // Saat minggu diaktifkan lagi, KM yang ditandai tidak bisa tetap berlaku
+  const offMinggu = (w) => aturBanyak(w.slot, (s) => (!w.off || (slotKm(s) && kmTidak.includes(s.jam)) ? 'tidak' : 'bisa'))
+  // Hanya mengubah KM yang dipilih; jam lain dibiarkan
+  const tidakKm = (jam) => aturBanyak(slotAktif.filter((s) => slotKm(s) && s.jam === jam), () => (kmTidak.includes(jam) ? 'bisa' : 'tidak'))
+
+  const nTidak = semua.filter(off).length
+  const nRagu = semua.filter((s) => pilih.get(s.k) === 'ragu').length
+  const tersimpan = status === 'ok' || Boolean(data?.diisi_pada)
 
   async function simpan(e) {
     e.preventDefault()
@@ -165,16 +172,24 @@ export default function IsiForm() {
   return (
     <form className="isi" onSubmit={simpan}>
       {kepala}
-      <p className="muted">Tandai yang <b>Tidak</b> bisa atau masih <b>Ragu</b>. Sisanya dianggap bisa.
-        {data.diisi_pada && ' Kamu sudah pernah mengisi; simpan lagi untuk memperbarui.'}</p>
+      <p className="muted">Tandai yang <b>Tidak</b> bisa atau masih <b>Ragu</b>. Sisanya dianggap bisa.</p>
+
+      {/* Ringkasan isian + Simpan di atas; tombol kedua ada di bawah */}
+      {data.hari.length > 0 && (
+        <div className="isi-atas">
+          <div>
+            <strong>{nTidak || nRagu ? [nTidak && `${nTidak} tidak`, nRagu && `${nRagu} ragu`].filter(Boolean).join(' · ') : 'Semua bisa'}</strong>
+            <span className={kotor ? 'belum' : tersimpan ? 'sudah' : ''}>{kotor ? '● Belum disimpan' : tersimpan ? '✓ Tersimpan' : 'Belum pernah disimpan'}</span>
+          </div>
+          <button className="btn primary" disabled={status === 'simpan'}>{status === 'simpan' ? 'Menyimpan...' : 'Simpan'}</button>
+          {err && <p className="err">{err}</p>}
+        </div>
+      )}
 
       {data.hari.length === 0 ? <div className="card empty">Jadwal bulan ini belum disiapkan pengurus.</div> : (
         <>
           <section className="card isi-cepat" aria-label="Pilihan cepat">
             <h3>Pilihan cepat</h3>
-            <div className="isi-chip">
-              <button type="button" className={offSebulan ? 'off' : ''} aria-pressed={offSebulan} onClick={offBulan}>✕ Libur sebulan penuh</button>
-            </div>
             <div>
               <span className="hint">Libur per minggu (Senin–Minggu)</span>
               <div className="isi-chip rata">
@@ -185,15 +200,19 @@ export default function IsiForm() {
             </div>
             {jamKm.length > 1 && (
               <div>
-                <span className="hint">Hanya bisa di KM</span>
+                <span className="hint">Tidak bisa di KM</span>
                 <div className="isi-chip rata">
                   {jamKm.map((j, i) => (
-                    <button type="button" key={j} className={kmDipilih.includes(j) ? 'on' : ''} aria-pressed={kmDipilih.includes(j)} onClick={() => hanyaKm(j)}>KM {i + 1} · {j}</button>
+                    <button type="button" key={j} className={kmTidak.includes(j) ? 'off' : ''} aria-pressed={kmTidak.includes(j)} onClick={() => tidakKm(j)}>KM {i + 1} · {j}</button>
                   ))}
                 </div>
                 <span className="hint">Kegiatan di luar kebaktian Minggu tidak berubah.</span>
               </div>
             )}
+            <label className="isi-toggle">
+              Libur sebulan penuh
+              <span className="switch"><input type="checkbox" role="switch" checked={offSebulan} onChange={offBulan} /><span className="track" /></span>
+            </label>
           </section>
           {data.hari.map((h) => (
             <section className="card isi-hari" key={h.tanggal}>
@@ -220,7 +239,7 @@ export default function IsiForm() {
           <label className="isi-catatan">Catatan untuk pengurus (opsional)
             <textarea rows={3} maxLength={500} value={catatan} onChange={(e) => { setCatatan(e.target.value); setStatus(''); setKotor(true) }} />
           </label>
-          {/* HP: pesan dan tombol menempel di bawah layar, form-nya panjang */}
+          {/* Pesan lengkap dan tombol simpan di akhir form */}
           <div className="isi-bawah">
             {err && <p className="err" role="alert">{err}</p>}
             {status === 'ok' && <p className="isi-ok" role="status">✓ Tersimpan. Masih bisa diubah selama form dibuka.</p>}
