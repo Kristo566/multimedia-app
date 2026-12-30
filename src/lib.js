@@ -138,7 +138,7 @@ export const sesiIbadahUmum = (s) => IBADAH_UMUM.test((s.nama ?? '').trim())
 export const SAPAAN_PESAN = (bulan, tahun) =>
   `Semangat Pagi! Berikut jadwal pelayanan Multimedia selama bulan ${NAMA_BULAN[bulan]} ${tahun} ya ✨`
 export const PENUTUP_PESAN =
-  'Mohon kehadirannya minimal 30 menit sebelum ibadah dimulai untuk koordinasi dan persiapan teknis. Tetap semangat melayani! 🙏'
+  'Mohon kehadirannya minimal 60 menit sebelum ibadah dimulai untuk koordinasi dan persiapan teknis. Tetap semangat melayani! 🙏'
 
 // hariList: [{ tanggal, judul, sesi: [{ nama, jam, penugasan: [{ posisi, utama, petugas_id }] }] }], nama: { petugas_id: nama }
 // Mengembalikan { teks, kosong } — `kosong` = jumlah posisi belum terisi (ditulis "- (Posisi)" di pesan).
