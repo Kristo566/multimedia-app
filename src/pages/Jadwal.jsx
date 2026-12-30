@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi, halanganHari, statusPada, gabungCuti } from '../lib.js'
+import { usePetugas } from '../sesiPetugas.jsx'
+import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi, halanganHari, statusPada } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
 import MenuAksi from '../components/MenuAksi.jsx'
 import { useDialog } from '../components/Dialog.jsx'
@@ -23,7 +24,8 @@ const simpanFilter = (id) => {
 }
 
 export default function Jadwal() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, loading: memuatAuth } = useAuth()
+  const { sesi, profil } = usePetugas()
   const dlg = useDialog()
   const now = new Date()
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() })
@@ -47,7 +49,7 @@ export default function Jadwal() {
   const setFilterId = (id) => { simpanFilter(id); ubahParam(id) }
   useEffect(() => {
     const id = filterTersimpan()
-    if (!filterId && id) ubahParam(id)
+    if (!sesi && !filterId && id) ubahParam(id)
   }, [filterId]) // eslint-disable-line react-hooks/exhaustive-deps
   const [terbit, setTerbit] = useState(null) // null = belum diketahui
   const [busyTerbit, setBusyTerbit] = useState(false)
@@ -86,12 +88,11 @@ export default function Jadwal() {
     setHariList(hh); setPetugas(p.data ?? []); setPosisiList(ps.data ?? []); setTemplates(t.data ?? [])
     // Gagal (mis. migrasi belum dijalankan) tidak boleh mengganggu jadwal
     if (isAdmin) {
-      const [k, i, d] = await Promise.all([
+      const [k, i] = await Promise.all([
         supabase.from('ketersediaan').select('*').gte('tanggal', a).lte('tanggal', b),
         supabase.from('isian_form').select('petugas_id').eq('bulan', a.slice(0, 7)),
-        supabase.from('data_petugas').select('*'),
       ])
-      setSedia(k.error || i.error ? null : { tidak: gabungCuti(k.data, d.data ?? [], a, b), sudah: new Set(i.data.map((x) => x.petugas_id)) })
+      setSedia(k.error || i.error ? null : { tidak: k.data, sudah: new Set(i.data.map((x) => x.petugas_id)) })
     } else setSedia(null)
     setBulanDimuat(`${ym.y}-${ym.m}`)
   }, [ym, isAdmin])
@@ -245,6 +246,16 @@ export default function Jadwal() {
   }, [hariList, filterId])
   const namaFilter = nama[filterId] ?? (filterId ? '?' : '')
 
+  // Petugas yang login langsung melihat jadwalnya sendiri. Sekali per buka halaman, jadi filter tetap bisa dilepas;
+  // tautan ?petugas= milik orang lain tidak ditimpa. Nama petugas unik, jadi cukup dicocokkan lewat nama.
+  const diriId = sesi && profil ? petugas.find((p) => p.nama === profil.nama)?.id : undefined
+  const sudahDiri = useRef(false)
+  useEffect(() => {
+    if (!diriId || memuatAuth || sudahDiri.current) return
+    sudahDiri.current = true
+    if (!isAdmin && !filterId) ubahParam(diriId)
+  }, [diriId, memuatAuth]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Petugas yang diingat sudah dihapus: lupakan supaya jadwal tidak tampak kosong
   useEffect(() => {
     if (filterId && filterId === filterTersimpan() && petugas.length && !nama[filterId]) setFilterId('')
@@ -307,7 +318,7 @@ export default function Jadwal() {
             <strong>{namaFilter}</strong>
           </div>
           <div className="btns">
-            <button className="btn small ghost" onClick={salinTautan} title="Salin tautan jadwal ini untuk dibagikan ke petugas">{disalin ? '✓ Tersalin' : 'Salin tautan'}</button>
+            {isAdmin && <button className="btn small ghost" onClick={salinTautan} title="Salin tautan jadwal ini untuk dibagikan ke petugas">{disalin ? '✓ Tersalin' : 'Salin tautan'}</button>}
             <button className="btn small" onClick={() => setFilterId('')} aria-label="Hapus filter" title="Hapus filter">✕<span className="hide-sm"> Hapus filter</span></button>
           </div>
         </div>
@@ -466,7 +477,7 @@ export default function Jadwal() {
                                   <span className="pname">
                                     {p.petugas_id ? (<><Avatar nama={nama[p.petugas_id] ?? '?'} /><span>{nama[p.petugas_id] ?? '?'}</span></>) : <span className="empty">Belum terisi</span>}
                                     {bentrok && <span className="warn-ico" title="Petugas ini juga bertugas di sesi lain pada jam yang sama">⚠</span>}
-                                    {absen && <span className={'absen ' + absen} title={absen === 'ragu' ? 'Petugas menandai ragu pada jam ini' : 'Tidak bisa atau sedang cuti'}>{absen === 'ragu' ? 'ragu' : 'tidak bisa'}</span>}
+                                    {absen && <span className={'absen ' + absen} title={absen === 'ragu' ? 'Petugas menandai ragu pada jam ini' : 'Petugas menandai tidak bisa pada jam ini'}>{absen === 'ragu' ? 'ragu' : 'tidak bisa'}</span>}
                                   </span>
                                 </li>
                               )

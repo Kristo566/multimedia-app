@@ -20,7 +20,9 @@ Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus
    Database yang sudah berjalan sebelum ada form ketersediaan: jalankan `supabase/migrasi_ketersediaan.sql`
    **sebelum** deploy. File ini aman dijalankan ulang, dan perlu dijalankan lagi setiap kali isinya berubah.
 
-   Untuk nama lengkap, nomor WhatsApp, dan cuti petugas: jalankan juga `supabase/migrasi_data_petugas.sql`.
+   Untuk nama lengkap, dan nomor WhatsApp petugas: jalankan juga `supabase/migrasi_data_petugas.sql`.
+
+   Untuk login petugas: jalankan `supabase/migrasi_login_petugas.sql` setelah dua file di atas.
 5. Di folder ini:
    ```bash
    cp .env.example .env     # isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (Project Settings > API)
@@ -46,7 +48,7 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 ### Untuk semua orang
 
 - **Jadwal**: tampilan satu bulan; per tanggal ada judul hari (Adven 2, Malam Natal) dan beberapa sesi.
-- **Filter petugas**: pilih nama untuk melihat "jadwal saya" beserta ringkasan tugasnya. Tombol **Salin tautan**
+- **Filter petugas**: pilih nama untuk melihat "jadwal saya" beserta ringkasan tugasnya. Untuk admin, tombol **Salin tautan**
   menghasilkan link yang langsung membuka jadwal petugas itu.
 - **Buka/tutup per hari**: tanggal yang sudah lewat tertutup secara bawaan.
 - **Peringatan**: posisi belum terisi, dan petugas ganda di jam yang sama pada hari yang sama.
@@ -67,31 +69,48 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 - **Catatan per hari** (mis. Req Bisa/Tidak Bisa).
 - **Export ke pesan**: draf pesan broadcast WhatsApp untuk satu bulan, bisa diedit sebelum disalin.
 - **Export lengkap (Excel)**: jadwal satu bulan beserta catatan hari dan catatan petugas.
-- **Petugas**: tambah, ubah, nonaktifkan, hapus. Data tambahan (nama lengkap, nomor WhatsApp, tanggal ulang tahun, masa cuti) hanya
-  bisa dibaca admin. Petugas yang cuti dianggap tidak bisa. Bila nomornya terisi, halaman Ketersediaan punya tombol
-  **WA** untuk mengirim link form.
+- **Petugas**: tambah, ubah, nonaktifkan, hapus. Data tambahan (nama lengkap, nomor WhatsApp) hanya
+  bisa dibaca admin. 4 digit terakhir nomor WhatsApp menjadi password petugas di form ketersediaan.
 - **Template Ibadah**: kelola template sesi, daftar posisi, dan bidang yang boleh mengisi tiap posisi.
   Satu template boleh punya beberapa jam bawaan (mis. 06.00 dan 18.00).
 
 > Catatan hari dan catatan petugas hanya disembunyikan di tampilan; datanya tetap bisa dibaca lewat API Supabase.
 > Jangan menulis hal yang bersifat pribadi di sana.
 
+## Tipe pengguna
+
+| Tipe | Cara masuk | Bisa apa |
+| --- | --- | --- |
+| Tanpa login | — | Melihat jadwal, rekap, dan daftar petugas |
+| Petugas | **Masuk** > Petugas: pilih nama, password 4 digit terakhir nomor WA | Mengisi ketersediaan sendiri; mengubah nama lengkap, nomor WhatsApp, dan status aktif sendiri |
+| Admin | **Masuk** > Admin: email dan password | Semua pengelolaan |
+
+Login dari tombol **Masuk** membuka halaman Jadwal; login dari link ketersediaan tetap di halaman ketersediaan.
+Setelah login petugas, halaman Jadwal otomatis difilter ke jadwalnya sendiri (filter bisa dilepas), dan nama serta
+tombol **Keluar** ada di kanan atas. Petugas yang menonaktifkan diri tetap bisa login untuk mengaktifkan lagi. Mengganti nomor WhatsApp mengganti password.
+
 ## Form ketersediaan
 
-Petugas memberi tahu kapan tidak bisa melayani lewat link pribadi, tanpa login. Yang tidak mengisi dianggap bisa.
+Profil petugas ada di `/akun/profil`. Link ketersediaan sama untuk semua bulan: yang terbuka adalah bulan terdekat yang
+sudah dibuka admin.
+
+Petugas memberi tahu kapan tidak bisa melayani lewat satu link umum (`/akun/ketersediaan`). Mereka masuk dengan memilih
+nama dan mengetik 4 digit terakhir nomor WhatsApp. Yang tidak mengisi dianggap bisa.
 
 ### Alur pengurus
 
 1. Siapkan sesi bulan yang dituju dulu (mis. **Muat ibadah rutin**), supaya form tidak kosong.
-2. Buka **Ketersediaan**, pilih bulan, lalu **Salin link** tiap petugas dan kirim. Salin dari web yang sudah online;
-   link yang disalin dari `localhost` tidak bisa dibuka orang lain.
+2. Buka **Ketersediaan**, pilih bulan, tekan **Buka form** (petugas belum bisa mengisi sebelum ini; bisa ditutup lagi),
+   lalu **Salin link** atau **Bagikan ke WA** ke grup. Salin dari web yang sudah
+   online; link dari `localhost` tidak bisa dibuka orang lain. Petugas tanpa nomor WhatsApp belum bisa masuk.
 3. Pantau yang sudah mengisi (tampil paling atas). Tab **Per tanggal** berisi siapa yang tidak bisa atau ragu.
 4. Di halaman **Jadwal**, tanda **tidak bisa / ragu** muncul di kartu hari dan di samping petugas yang sudah dipasang.
 5. Saat menyusun jadwal, pilihan petugas diberi tanda **tidak bisa / ragu**. Menyimpan sesi berisi petugas yang
    tidak bisa meminta konfirmasi dulu, dan jumlahnya tampil di ringkasan atas halaman Jadwal.
 
-**Ganti** membuat link baru dan mematikan link lama. Siapa pun yang memegang link bisa mengisi atas nama petugas itu,
-jadi kirim secara pribadi, jangan ke grup.
+Salah password 5 kali mengunci nama itu sementara (15 menit, lalu makin lama). Login bertahan 7 hari di perangkat.
+Perlu diingat: anggota grup yang tahu nomor temannya bisa masuk sebagai temannya, jadi isian ini bukan data yang
+terjamin kerahasiaannya.
 
 ### Yang dilihat petugas
 
@@ -105,7 +124,7 @@ jadi kirim secara pribadi, jangan ke grup.
   Bulan yang sudah lewat tidak bisa disimpan.
 
 Isian disimpan di tabel terpisah yang hanya bisa dibaca admin; petugas mengaksesnya lewat fungsi database
-dengan token di link.
+setelah login.
 
 ## Import bulan lain dari Excel
 

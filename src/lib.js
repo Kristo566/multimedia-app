@@ -167,7 +167,7 @@ export function susunPesan(hariList, nama, tahun, bulan) {
   return { teks, kosong, adaJadwal: terisi > 0 }
 }
 
-// ---- Ketersediaan petugas (dari form /isi/:token) ----
+// ---- Ketersediaan petugas (dari form /akun/ketersediaan) ----
 export const kunciBulan = (y, m /* 0-based */) => `${y}-${pad(m + 1)}`
 export function bulanBerikut(dari = new Date()) {
   const d = new Date(dari.getFullYear(), dari.getMonth() + 1, 1)
@@ -215,18 +215,3 @@ export function nomorWa(s) {
 }
 // Bagian sesudah +62, hanya angka: "0895-0596 2043" / "+62 895..." -> "89505962043"
 export const nomorLokal = (s) => String(s ?? '').replace(/\D/g, '').replace(/^(62)?0*/, '').slice(0, 12)
-export const tanggalPendek = (s) => { const d = parseTanggal(s); return `${d.getDate()} ${NAMA_BULAN[d.getMonth()].slice(0, 3)}` }
-
-// Cuti dihitung "tidak bisa" seharian. Menggantikan isian form pada tanggal yang sama, dalam rentang a..b.
-// data: [{ petugas_id, cuti_mulai, cuti_sampai }]
-export function gabungCuti(baris, data, a, b) {
-  const cuti = []
-  for (const x of data) {
-    if (!x.cuti_mulai || !x.cuti_sampai) continue
-    const akhir = x.cuti_sampai < b ? x.cuti_sampai : b
-    for (const d = parseTanggal(x.cuti_mulai > a ? x.cuti_mulai : a); toISO(d) <= akhir; d.setDate(d.getDate() + 1))
-      cuti.push({ petugas_id: x.petugas_id, tanggal: toISO(d), jam: '', status: 'tidak' })
-  }
-  const kena = new Set(cuti.map((c) => `${c.petugas_id}|${c.tanggal}`))
-  return [...baris.filter((k) => !kena.has(`${k.petugas_id}|${k.tanggal}`)), ...cuti]
-}

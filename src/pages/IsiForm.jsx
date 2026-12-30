@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
+import { usePetugas } from '../sesiPetugas.jsx'
+import { useDialog } from '../components/Dialog.jsx'
 import { NAMA_BULAN, bulanBerikut, jamSehari, menitJam, kunciBulan, kunciJam, labelTanggal, parseTanggal, toISO } from '../lib.js'
 
 const kunci = (tanggal, jam) => `${tanggal}|${jam}`
@@ -30,12 +32,15 @@ const slotHari = (hari) => hari.flatMap((h) => jamSehari(h.sesi).map((jam) => ({
 // Slot kebaktian Minggu: sesi bernama "KM ..." di hari Minggu
 const slotKm = (s) => parseTanggal(s.tanggal).getDay() === 0 && s.sesi.some((x) => kunciJam(x.jam) === s.jam && /^KM\b/i.test(x.nama))
 
-// Form ketersediaan yang dibuka petugas lewat link pribadi, tanpa login.
+// Form ketersediaan milik petugas yang sedang masuk.
 export default function IsiForm() {
-  const { token } = useParams()
-  const [params] = useSearchParams()
-  const nanti = bulanBerikut()
-  const bulan = params.get('bulan') || kunciBulan(nanti.y, nanti.m)
+  const { sesi, masuk } = usePetugas()
+  const dlg = useDialog()
+  const [params, setParams] = useSearchParams()
+  const [awalBulan, setAwalBulan] = useState(null) // bulan bawaan bila link tanpa ?bulan=
+  const minta = params.get('bulan')
+  const bulan = /^\d{4}-(0[1-9]|1[0-2])$/.test(minta ?? '') ? minta : awalBulan
+  const [kotor, setKotor] = useState(false) // ada pilihan yang belum disimpan
   const [data, setData] = useState(undefined) // undefined = memuat, null = tidak bisa dibuka
   const [pilih, setPilih] = useState(() => new Map()) // kunci -> 'ragu' | 'tidak'; tidak ada = bisa
   const [catatan, setCatatan] = useState('')
@@ -43,9 +48,21 @@ export default function IsiForm() {
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    (async () => {
-      const { data: d, error } = await supabase.rpc('form_baca', { p_token: token, p_bulan: bulan })
-      if (error || !d) { setData(null); return }
+    const kini = new Date(), nanti = bulanBerikut()
+    supabase.from('form_buka').select('bulan').gte('bulan', kunciBulan(kini.getFullYear(), kini.getMonth())).order('bulan').limit(1)
+      .then(({ data: d }) => setAwalBulan(d?.[0]?.bulan ?? kunciBulan(nanti.y, nanti.m)))
+  }, [])
+
+  useEffect(() => {
+    if (!bulan) return
+    setData(undefined); setStatus(''); setErr(''); setKotor(false)
+    let batal = false // bulan digeser cepat: jawaban lama diabaikan
+    ;(async () => {
+      const { data: d, error } = await supabase.rpc('form_baca', { p_sesi: sesi, p_bulan: bulan })
+      if (batal) return
+      if (error) { setData(null); return }
+      if (!d) { masuk(null); return } // sesi habis
+      if (!d.buka) { setData(d); return }
       const awal = new Map()
       for (const t of d.tidak_bisa) {
         const st = t.status === 'ragu' ? 'ragu' : 'tidak'
@@ -55,10 +72,18 @@ export default function IsiForm() {
       }
       setPilih(awal); setCatatan(d.catatan ?? ''); setData(d)
     })()
-  }, [token, bulan])
+    return () => { batal = true }
+  }, [sesi, bulan, masuk])
+
+  async function geser(n) {
+    if (kotor && !(await dlg.confirm({ title: 'Pindah bulan?', message: 'Pilihan yang belum disimpan akan hilang.', confirmLabel: 'Pindah', danger: true }))) return
+    const [y, m] = bulan.split('-').map(Number)
+    const d = new Date(y, m - 1 + n, 1)
+    setParams({ bulan: kunciBulan(d.getFullYear(), d.getMonth()) }, { replace: true })
+  }
 
   function ubah(k, nilai) {
-    setStatus('')
+    setStatus(''); setKotor(true)
     setPilih((s) => { const n = new Map(s); if (nilai === 'bisa') n.delete(k); else n.set(k, nilai); return n })
   }
 
@@ -77,7 +102,7 @@ export default function IsiForm() {
   const kmDipilih = kmBisa.length < jamKm.length ? kmBisa : [] // kosong = tidak dibatasi
 
   function aturBanyak(slot, nilai) {
-    setStatus('')
+    setStatus(''); setKotor(true)
     setPilih((lama) => {
       const n = new Map(lama)
       for (const s of slot) { const v = nilai(s); if (v === 'bisa') n.delete(s.k); else if (v) n.set(s.k, v) }
@@ -106,36 +131,53 @@ export default function IsiForm() {
       if (nilai[0] && nilai.every((v) => v === nilai[0])) isi.push({ tanggal: h.tanggal, jam: '', status: nilai[0] })
       else semua.forEach((jam, i) => { if (nilai[i]) isi.push({ tanggal: h.tanggal, jam, status: nilai[i] }) })
     }
-    const { error } = await supabase.rpc('form_simpan', { p_token: token, p_bulan: bulan, p_tidak_bisa: isi, p_catatan: catatan })
-    if (error) { setErr(`Gagal menyimpan. Coba lagi, atau hubungi pengurus. (${error.message})`); setStatus('') } else setStatus('ok')
+    const { error } = await supabase.rpc('form_simpan', { p_sesi: sesi, p_bulan: bulan, p_tidak_bisa: isi, p_catatan: catatan })
+    if (error?.message.includes('sesi berakhir')) masuk(null)
+    else if (error?.message.includes('form belum dibuka')) setData({ buka: false })
+    else if (error) { setErr(`Gagal menyimpan. Coba lagi, atau hubungi pengurus. (${error.message})`); setStatus('') } else { setStatus('ok'); setKotor(false) }
   }
 
-  if (data === undefined) return <p className="muted">Memuat...</p>
-  if (data === null) {
-    return <div className="card empty">Link ini tidak bisa dibuka. Minta link terbaru kepada pengurus, atau cek koneksi lalu muat ulang.</div>
-  }
-
+  if (!bulan) return <p className="muted">Memuat...</p>
   const [y, m] = bulan.split('-').map(Number)
+  const kepala = (
+    <div>
+      <div className="month-nav">
+        <button type="button" className="btn icon" onClick={() => geser(-1)} aria-label="Bulan sebelumnya">‹</button>
+        <h2>{NAMA_BULAN[m - 1]} <span>{y}</span></h2>
+        <button type="button" className="btn icon" onClick={() => geser(1)} aria-label="Bulan berikutnya">›</button>
+      </div>
+    </div>
+  )
+  if (!data?.buka) {
+    return (
+      <div className="isi">
+        {kepala}
+        {data === undefined ? <p className="muted">Memuat...</p> : (
+          <div className="card empty">
+            {data === null ? 'Form bulan ini gagal dimuat. Cek koneksi, lalu muat ulang.'
+              : `Form ${NAMA_BULAN[m - 1]} ${y} sedang tidak dibuka. Tunggu info dari pengurus.`}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <form className="isi" onSubmit={simpan}>
-      <div className="eyebrow">Ketersediaan {NAMA_BULAN[m - 1]} {y}</div>
-      <h1 className="h1">Halo, {data.nama}</h1>
-      <p className="muted">Pilih <b>Tidak</b> kalau tidak bisa melayani, atau <b>Ragu</b> kalau belum pasti. Selain itu dianggap bisa.
-        {data.diisi_pada && ' Kamu sudah pernah mengisi; perubahan akan menggantikan isian lama.'}</p>
+      {kepala}
+      <p className="muted">Tandai yang <b>Tidak</b> bisa atau masih <b>Ragu</b>. Sisanya dianggap bisa.
+        {data.diisi_pada && ' Kamu sudah pernah mengisi; simpan lagi untuk memperbarui.'}</p>
 
       {data.hari.length === 0 ? <div className="card empty">Jadwal bulan ini belum disiapkan pengurus.</div> : (
         <>
           <section className="card isi-cepat" aria-label="Pilihan cepat">
             <h3>Pilihan cepat</h3>
-            <div>
-              <span className="hint">Libur sebulan</span>
-              <div className="isi-chip">
-                <button type="button" className={offSebulan ? 'off' : ''} aria-pressed={offSebulan} onClick={offBulan}>✕ Off satu bulan</button>
-              </div>
+            <div className="isi-chip">
+              <button type="button" className={offSebulan ? 'off' : ''} aria-pressed={offSebulan} onClick={offBulan}>✕ Libur sebulan penuh</button>
             </div>
             <div>
-              <span className="hint">Off per minggu, Senin–Minggu (boleh lebih dari satu)</span>
-              <div className="isi-chip">
+              <span className="hint">Libur per minggu (Senin–Minggu)</span>
+              <div className="isi-chip rata">
                 {minggu.map((w) => (
                   <button type="button" key={w.label} className={w.off ? 'off' : ''} aria-pressed={w.off} onClick={() => offMinggu(w)}>{w.label}</button>
                 ))}
@@ -143,13 +185,13 @@ export default function IsiForm() {
             </div>
             {jamKm.length > 1 && (
               <div>
-                <span className="hint">Hanya bisa KM (boleh lebih dari satu)</span>
-                <div className="isi-chip">
+                <span className="hint">Hanya bisa di KM</span>
+                <div className="isi-chip rata">
                   {jamKm.map((j, i) => (
                     <button type="button" key={j} className={kmDipilih.includes(j) ? 'on' : ''} aria-pressed={kmDipilih.includes(j)} onClick={() => hanyaKm(j)}>KM {i + 1} · {j}</button>
                   ))}
                 </div>
-                <span className="hint">Hanya mengubah kebaktian Minggu; kegiatan lain tetap seperti pilihanmu.</span>
+                <span className="hint">Kegiatan di luar kebaktian Minggu tidak berubah.</span>
               </div>
             )}
           </section>
@@ -176,11 +218,14 @@ export default function IsiForm() {
             </section>
           ))}
           <label className="isi-catatan">Catatan untuk pengurus (opsional)
-            <textarea rows={3} maxLength={500} value={catatan} onChange={(e) => { setCatatan(e.target.value); setStatus('') }} />
+            <textarea rows={3} maxLength={500} value={catatan} onChange={(e) => { setCatatan(e.target.value); setStatus(''); setKotor(true) }} />
           </label>
-          {err && <p className="err">{err}</p>}
-          {status === 'ok' && <p className="isi-ok">✓ Tersimpan. Bisa diubah lagi lewat link yang sama.</p>}
-          <button className="btn primary isi-kirim" disabled={status === 'simpan'}>{status === 'simpan' ? 'Menyimpan...' : 'Simpan'}</button>
+          {/* HP: pesan dan tombol menempel di bawah layar, form-nya panjang */}
+          <div className="isi-bawah">
+            {err && <p className="err" role="alert">{err}</p>}
+            {status === 'ok' && <p className="isi-ok" role="status">✓ Tersimpan. Masih bisa diubah selama form dibuka.</p>}
+            <button className="btn primary isi-kirim" disabled={status === 'simpan'}>{status === 'simpan' ? 'Menyimpan...' : 'Simpan ketersediaan'}</button>
+          </div>
         </>
       )}
     </form>

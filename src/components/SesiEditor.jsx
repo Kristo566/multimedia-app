@@ -95,7 +95,7 @@ export default function SesiEditor({ hari, sesi, hariList, templates, posisiList
     if (pasangTidak.length) {
       const ok = await dlg.confirm({
         title: 'Ada petugas yang tidak bisa',
-        message: 'Mereka menandai tidak bisa pada jadwal ini, atau sedang cuti. Tetap simpan?',
+        message: 'Mereka menandai tidak bisa pada jadwal ini. Tetap simpan?',
         items: pasangTidak,
         confirmLabel: 'Tetap simpan', cancelLabel: 'Periksa lagi', danger: true,
       })

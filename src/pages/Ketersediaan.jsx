@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
-import { NAMA_BULAN, bulanBerikut, kunciBulan, labelTanggal, rentangBulan, halanganHari, gabungCuti, tanggalPendek } from '../lib.js'
+import { NAMA_BULAN, bulanBerikut, kunciBulan, labelTanggal, rentangBulan, halanganHari } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
 import Ringkasan from '../components/Ringkasan.jsx'
 import Select from '../components/Select.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 
-// Khusus admin: bagikan link form, pantau siapa yang sudah mengisi, lihat rekap per tanggal.
+// Khusus admin: bagikan satu link form ke grup, pantau siapa yang sudah mengisi, lihat rekap per tanggal.
 export default function Ketersediaan() {
   const dlg = useDialog()
   const [params] = useSearchParams()
@@ -18,7 +18,7 @@ export default function Ketersediaan() {
   })
   const [data, setData] = useState(null)
   const [err, setErr] = useState('')
-  const [disalin, setDisalin] = useState('')
+  const [disalin, setDisalin] = useState(false)
   const [tab, setTab] = useState('petugas') // 'petugas' | 'tanggal'
   const [cari, setCari] = useState('')
   const [saring, setSaring] = useState('') // '' | 'belum' | 'sudah'
@@ -27,28 +27,26 @@ export default function Ketersediaan() {
   const muat = useCallback(async () => {
     setErr('')
     const [a, b] = rentangBulan(ym.y, ym.m)
-    const [p, h, i, k, d] = await Promise.all([
+    const [p, h, i, k, d, f] = await Promise.all([
       supabase.from('petugas').select('*').eq('aktif', true).order('nama'),
       supabase.from('hari').select('tanggal, judul, sesi(id)').gte('tanggal', a).lte('tanggal', b).order('tanggal'),
       supabase.from('isian_form').select('*').eq('bulan', a.slice(0, 7)),
       supabase.from('ketersediaan').select('*').gte('tanggal', a).lte('tanggal', b),
       supabase.from('data_petugas').select('*'), // gagal (belum dimigrasi) tidak menghalangi halaman
+      supabase.from('form_buka').select('bulan').eq('bulan', a.slice(0, 7)),
     ])
-    // Buat link untuk petugas yang belum punya, lalu baca semuanya (salin jadi bisa langsung saat diklik)
-    const baru = (p.data ?? []).map((x) => ({ petugas_id: x.id }))
-    const u = baru.length ? await supabase.from('link_petugas').upsert(baru, { onConflict: 'petugas_id', ignoreDuplicates: true }) : {}
-    const l = await supabase.from('link_petugas').select('*')
-    const e = p.error || h.error || i.error || k.error || u.error || l.error
+    const e = p.error || h.error || i.error || k.error
     if (e) { setErr(`${e.message}. Pastikan supabase/migrasi_ketersediaan.sql sudah dijalankan.`); return }
+    if (f.error) { setErr(`${f.error.message}. Jalankan supabase/migrasi_login_petugas.sql.`); return }
     setData({
+      buka: f.data.length > 0,
       bulan: a.slice(0, 7),
       petugas: p.data,
       hari: h.data.filter((x) => x.sesi.length),
       isian: Object.fromEntries(i.data.map((x) => [x.petugas_id, x])),
-      tidak: gabungCuti(k.data, d.data ?? [], a, b),
+      tidak: k.data,
       tambahan: Object.fromEntries((d.data ?? []).map((x) => [x.petugas_id, x])),
-      rentang: [a, b],
-      token: Object.fromEntries(l.data.map((x) => [x.petugas_id, x.token])),
+      adaData: !d.error,
     })
   }, [ym])
   // Muat ulang saat kembali ke tab ini, supaya isian yang baru masuk langsung terlihat
@@ -61,32 +59,37 @@ export default function Ketersediaan() {
   }, [muat])
 
   const geser = (d) => setYm(({ y, m }) => { const x = new Date(y, m + d, 1); return { y: x.getFullYear(), m: x.getMonth() } })
-  const link = (id) => `${window.location.origin}/isi/${data.token[id]}?bulan=${data.bulan}`
+  // Satu link untuk semua bulan: form langsung membuka bulan terdekat yang dibuka admin
+  const link = `${window.location.origin}/akun/ketersediaan`
+  const pesanWa = `Halo tim multimedia, tolong isi ketersediaan pelayanan ${NAMA_BULAN[ym.m]} ${ym.y} di link ini: ${link}\n\nMasuk dengan pilih nama kamu, password = 4 digit terakhir nomor WA.`
 
-  const linkWa = (p) => {
-    const pesan = `Halo ${p.nama}, tolong isi ketersediaan pelayanan ${NAMA_BULAN[ym.m]} ${ym.y} di link ini: ${link(p.id)}`
-    return `https://wa.me/${data.tambahan[p.id].wa}?text=${encodeURIComponent(pesan)}`
-  }
-
-  async function salin(p) {
+  async function salin() {
     try {
-      await navigator.clipboard.writeText(link(p.id))
-      setDisalin(p.id); setTimeout(() => setDisalin(''), 1800)
+      await navigator.clipboard.writeText(link)
+      setDisalin(true); setTimeout(() => setDisalin(false), 1800)
     } catch {
-      await dlg.alert({ title: `Link ${p.nama}`, message: link(p.id) })
+      await dlg.alert({ title: 'Link form', message: link })
     }
   }
 
-  async function gantiLink(p) {
-    const ok = await dlg.confirm({ title: `Ganti link ${p.nama}?`, message: 'Link lama tidak bisa dipakai lagi. Kirim link yang baru kepadanya.', confirmLabel: 'Ganti link', danger: true })
+  async function aturForm(buka) {
+    const label = `${NAMA_BULAN[ym.m]} ${ym.y}`
+    const ok = await dlg.confirm(buka
+      ? { title: `Buka form ${label}?`, message: 'Petugas bisa mulai mengisi ketersediaan bulan ini.', confirmLabel: 'Buka form' }
+      : { title: `Tutup form ${label}?`, message: 'Petugas tidak bisa mengisi atau mengubah isian. Isian yang sudah masuk tetap tersimpan.', confirmLabel: 'Tutup form', danger: true })
     if (!ok) return
-    const { error } = await supabase.from('link_petugas').update({ token: crypto.randomUUID() }).eq('petugas_id', p.id)
-    if (error) await dlg.alert({ title: 'Gagal mengganti link', message: error.message }); else muat()
+    const { error } = buka
+      ? await supabase.from('form_buka').upsert({ bulan })
+      : await supabase.from('form_buka').delete().eq('bulan', bulan)
+    if (error) await dlg.alert({ title: 'Gagal', message: error.message }); else muat()
   }
 
   const siap = data && data.bulan === bulan
+  const kini = new Date()
+  const lewat = bulan < kunciBulan(kini.getFullYear(), kini.getMonth())
   const nama = siap ? Object.fromEntries(data.petugas.map((p) => [p.id, p.nama])) : {}
   const belum = siap ? data.petugas.filter((p) => !data.isian[p.id]) : []
+  const tanpaWa = siap && data.adaData ? data.petugas.filter((p) => !data.tambahan[p.id]?.wa) : []
   // Yang sudah isi di atas
   const tampil = siap
     ? [...data.petugas.filter((p) => data.isian[p.id]), ...belum].filter((p) =>
@@ -113,7 +116,25 @@ export default function Ketersediaan() {
             { n: data.petugas.length - belum.length, label: 'sudah isi' },
             { n: belum.length, label: 'belum isi', tone: belum.length ? 'warn' : 'ok' },
           ]} />
-          {data.hari.length === 0 && <p className="err">Belum ada sesi bulan ini. Jalankan "Muat ibadah rutin" di halaman Jadwal sebelum membagikan link, supaya form tidak kosong.</p>}
+          {data.hari.length === 0 && <p className="err">Belum ada sesi bulan ini. Jalankan "Muat ibadah rutin" di halaman Jadwal lalu buka formnya.</p>}
+
+          <div className="sedia-aksi">
+            {data.buka
+              ? <button className="btn" onClick={() => aturForm(false)}>Tutup form {NAMA_BULAN[ym.m]}</button>
+              // Bulan lewat tidak bisa diisi; tanpa sesi, formnya kosong
+              : <button className="btn primary" onClick={() => aturForm(true)} disabled={lewat || data.hari.length === 0}>Buka form {NAMA_BULAN[ym.m]}</button>}
+            <button className="btn" onClick={salin} title={link}>{disalin ? '✓ Tersalin' : 'Salin link'}</button>
+            {data.buka && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(pesanWa)}`} target="_blank" rel="noreferrer">Bagikan ke WA</a>}
+          </div>
+          {tanpaWa.length > 0 && (
+            <div className="sedia-peringatan">
+              <p><b>{tanpaWa.length} petugas belum bisa masuk</b> karena belum ada nomor WA. <Link to="/petugas">Lengkapi</Link></p>
+              <details>
+                <summary>Lihat nama</summary>
+                <p>{tanpaWa.map((p) => p.nama).join(', ')}</p>
+              </details>
+            </div>
+          )}
 
           <div className="seg sedia-tab" role="group" aria-label="Tampilan">
             <button type="button" className={tab === 'petugas' ? 'on' : ''} onClick={() => setTab('petugas')}>Petugas</button>
@@ -130,20 +151,13 @@ export default function Ketersediaan() {
               {tampil.length === 0 && <div className="card empty">Tidak ada petugas yang cocok.</div>}
               <div className="sedia-grid">
                 {tampil.map((p) => {
-                  const isi = data.isian[p.id], x = data.tambahan[p.id]
-                  const cuti = x?.cuti_mulai && x.cuti_mulai <= data.rentang[1] && x.cuti_sampai >= data.rentang[0]
+                  const isi = data.isian[p.id]
                   return (
                     <div className={'sedia-orang' + (isi ? ' sudah' : '')} key={p.id}>
                       <Avatar nama={p.nama} size={30} />
                       <div className="who">
                         <strong>{p.nama}</strong>
                         <span className="sedia-status">{isi ? '✓ Sudah isi' : '○ Belum isi'}</span>
-                        {cuti && <span className="hint">Cuti {tanggalPendek(x.cuti_mulai)} – {tanggalPendek(x.cuti_sampai)}</span>}
-                      </div>
-                      <div className="btns">
-                        <button className="btn small" onClick={() => salin(p)}>{disalin === p.id ? '✓ Tersalin' : 'Salin link'}</button>
-                        {x?.wa && <a className="btn small" href={linkWa(p)} target="_blank" rel="noreferrer" title="Buka WhatsApp dengan pesan berisi link form">WA</a>}
-                        <button className="btn small ghost" onClick={() => gantiLink(p)} title="Buat link baru; link lama tidak berlaku">Ganti</button>
                       </div>
                     </div>
                   )
