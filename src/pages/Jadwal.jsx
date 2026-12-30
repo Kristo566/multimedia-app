@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi, halanganHari, statusPada } from '../lib.js'
+import { NAMA_BULAN, bagianTanggal, hitungPeringatan, labelTanggal, namaRutin, posisiUntukRutin, rencanaRutin, ringkasRutin, rentangBulan, menitJam, pad, tampilJam, toISO, urutSesi, halanganHari, statusPada, gabungCuti } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
 import MenuAksi from '../components/MenuAksi.jsx'
 import { useDialog } from '../components/Dialog.jsx'
@@ -86,11 +86,12 @@ export default function Jadwal() {
     setHariList(hh); setPetugas(p.data ?? []); setPosisiList(ps.data ?? []); setTemplates(t.data ?? [])
     // Gagal (mis. migrasi belum dijalankan) tidak boleh mengganggu jadwal
     if (isAdmin) {
-      const [k, i] = await Promise.all([
+      const [k, i, d] = await Promise.all([
         supabase.from('ketersediaan').select('*').gte('tanggal', a).lte('tanggal', b),
         supabase.from('isian_form').select('petugas_id').eq('bulan', a.slice(0, 7)),
+        supabase.from('data_petugas').select('*'),
       ])
-      setSedia(k.error || i.error ? null : { tidak: k.data, sudah: new Set(i.data.map((x) => x.petugas_id)) })
+      setSedia(k.error || i.error ? null : { tidak: gabungCuti(k.data, d.data ?? [], a, b), sudah: new Set(i.data.map((x) => x.petugas_id)) })
     } else setSedia(null)
     setBulanDimuat(`${ym.y}-${ym.m}`)
   }, [ym, isAdmin])
@@ -465,7 +466,7 @@ export default function Jadwal() {
                                   <span className="pname">
                                     {p.petugas_id ? (<><Avatar nama={nama[p.petugas_id] ?? '?'} /><span>{nama[p.petugas_id] ?? '?'}</span></>) : <span className="empty">Belum terisi</span>}
                                     {bentrok && <span className="warn-ico" title="Petugas ini juga bertugas di sesi lain pada jam yang sama">⚠</span>}
-                                    {absen && <span className={'absen ' + absen} title={`Petugas menandai ${absen === 'ragu' ? 'ragu' : 'tidak bisa'} pada jam ini`}>{absen === 'ragu' ? 'ragu' : 'tidak bisa'}</span>}
+                                    {absen && <span className={'absen ' + absen} title={absen === 'ragu' ? 'Petugas menandai ragu pada jam ini' : 'Tidak bisa atau sedang cuti'}>{absen === 'ragu' ? 'ragu' : 'tidak bisa'}</span>}
                                   </span>
                                 </li>
                               )

@@ -19,6 +19,8 @@ Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus
 
    Database yang sudah berjalan sebelum ada form ketersediaan: jalankan `supabase/migrasi_ketersediaan.sql`
    **sebelum** deploy. File ini aman dijalankan ulang, dan perlu dijalankan lagi setiap kali isinya berubah.
+
+   Untuk nama lengkap, nomor WhatsApp, dan cuti petugas: jalankan juga `supabase/migrasi_data_petugas.sql`.
 5. Di folder ini:
    ```bash
    cp .env.example .env     # isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (Project Settings > API)
@@ -65,7 +67,9 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 - **Catatan per hari** (mis. Req Bisa/Tidak Bisa).
 - **Export ke pesan**: draf pesan broadcast WhatsApp untuk satu bulan, bisa diedit sebelum disalin.
 - **Export lengkap (Excel)**: jadwal satu bulan beserta catatan hari dan catatan petugas.
-- **Petugas**: tambah, ubah, nonaktifkan, hapus.
+- **Petugas**: tambah, ubah, nonaktifkan, hapus. Data tambahan (nama lengkap, nomor WhatsApp, masa cuti) hanya
+  bisa dibaca admin. Petugas yang cuti dianggap tidak bisa. Bila nomornya terisi, halaman Ketersediaan punya tombol
+  **WA** untuk mengirim link form.
 - **Template Ibadah**: kelola template sesi, daftar posisi, dan bidang yang boleh mengisi tiap posisi.
   Satu template boleh punya beberapa jam bawaan (mis. 06.00 dan 18.00).
 

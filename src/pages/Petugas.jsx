@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { BIDANG } from '../lib.js'
+import { BIDANG, nomorWa, tanggalPendek, toISO } from '../lib.js'
 import Modal from '../components/Modal.jsx'
 import Avatar from '../components/Avatar.jsx'
 import Select from '../components/Select.jsx'
 import { useDialog } from '../components/Dialog.jsx'
 
-function PetugasForm({ item, onClose, onSaved }) {
+// data: baris data_petugas milik item; bisaData = false bila tabelnya belum ada (migrasi belum dijalankan)
+function PetugasForm({ item, data, bisaData, onClose, onSaved }) {
+  const [lengkap, setLengkap] = useState(data?.nama_lengkap ?? '')
+  const [wa, setWa] = useState(data?.wa ?? '')
+  const [mulai, setMulai] = useState(data?.cuti_mulai ?? '')
+  const [sampai, setSampai] = useState(data?.cuti_sampai ?? '')
+  // Petugas baru yang sudah tersimpan tapi data tambahannya gagal: simpan ulang tidak membuat duplikat
+  const [idBaru, setIdBaru] = useState(null)
   const [nama, setNama] = useState(item?.nama ?? '')
   const [bidang, setBidang] = useState(item?.bidang ?? [])
   const [aktif, setAktif] = useState(item?.aktif ?? true)
@@ -16,17 +23,40 @@ function PetugasForm({ item, onClose, onSaved }) {
 
   async function simpan(e) {
     e.preventDefault()
+    if (wa.trim() && !nomorWa(wa)) return setErr('Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890.')
+    if (Boolean(mulai) !== Boolean(sampai)) return setErr('Isi kedua tanggal cuti, atau kosongkan keduanya.')
+    if (sampai < mulai) return setErr('Tanggal akhir cuti harus sama atau sesudah tanggal mulai.')
     const payload = { nama: nama.trim(), bidang, aktif }
-    const { error } = item
-      ? await supabase.from('petugas').update(payload).eq('id', item.id)
-      : await supabase.from('petugas').insert(payload)
-    if (error) setErr(error.code === '23505' ? 'Nama petugas sudah ada.' : error.message)
-    else onSaved()
+    const id = item?.id ?? idBaru
+    const { data: baris, error } = id
+      ? await supabase.from('petugas').update(payload).eq('id', id).select('id').single()
+      : await supabase.from('petugas').insert(payload).select('id').single()
+    if (error) return setErr(error.code === '23505' ? 'Nama petugas sudah ada.' : error.message)
+    if (!item) setIdBaru(baris.id)
+    if (bisaData) {
+      const { error: e2 } = await supabase.from('data_petugas').upsert({
+        petugas_id: baris.id, nama_lengkap: lengkap.trim() || null, wa: nomorWa(wa) || null,
+        cuti_mulai: mulai || null, cuti_sampai: sampai || null,
+      })
+      if (e2) return setErr(e2.message)
+    }
+    onSaved()
   }
   return (
     <Modal title={item ? 'Edit petugas' : 'Tambah petugas'} onClose={onClose}>
       <form className="form" onSubmit={simpan}>
-        <label>Nama<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
+        <label>{bisaData ? 'Nama panggilan' : 'Nama'}<input value={nama} onChange={(e) => setNama(e.target.value)} required /></label>
+        {bisaData ? (
+          <>
+            <label>Nama lengkap<input value={lengkap} onChange={(e) => setLengkap(e.target.value)} /></label>
+            <label>Nomor WhatsApp<input type="tel" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="0812 3456 7890" /></label>
+            <div className="grid2">
+              <label>Cuti mulai<input type="date" value={mulai} onChange={(e) => setMulai(e.target.value)} /></label>
+              <label>Cuti sampai<input type="date" value={sampai} min={mulai || undefined} onChange={(e) => setSampai(e.target.value)} /></label>
+            </div>
+            <p className="hint">Hanya terlihat admin. Selama cuti, petugas dianggap tidak bisa.</p>
+          </>
+        ) : <p className="hint">Untuk nama lengkap, WhatsApp, dan cuti, jalankan supabase/migrasi_data_petugas.sql.</p>}
         <div>
           <div className="lbl">Bidang <span className="opt">boleh lebih dari satu</span></div>
           <div className="chips">
@@ -60,13 +90,18 @@ export default function Petugas() {
   const [edit, setEdit] = useState(null)
   const [bidang, setBidang] = useState('')
   const [cari, setCari] = useState('')
+  const [tambahan, setTambahan] = useState(null) // { petugas_id: data_petugas }; null = tidak tersedia
 
   // Tanpa setLoading(true): memuat ulang setelah simpan tidak mengosongkan daftar, jadi posisi gulir tetap
   const muat = useCallback(async () => {
     const { data, error } = await supabase.from('petugas').select('*').order('nama')
     if (error) setErr(error.message)
+    if (isAdmin) {
+      const d = await supabase.from('data_petugas').select('*')
+      setTambahan(d.error ? null : Object.fromEntries(d.data.map((x) => [x.petugas_id, x])))
+    } else setTambahan(null)
     setList(data ?? []); setLoading(false)
-  }, [])
+  }, [isAdmin])
   useEffect(() => { muat() }, [muat])
 
   async function hapus(p) {
@@ -75,7 +110,8 @@ export default function Petugas() {
     if (error) await dlg.alert({ title: 'Gagal menghapus', message: error.message }); else muat()
   }
 
-  const tampil = list.filter((p) => (!bidang || p.bidang?.includes(bidang)) && p.nama.toLowerCase().includes(cari.toLowerCase()))
+  const tampil = list.filter((p) => (!bidang || p.bidang?.includes(bidang)) && `${p.nama} ${tambahan?.[p.id]?.nama_lengkap ?? ''}`.toLowerCase().includes(cari.trim().toLowerCase()))
+  const hariIni = toISO(new Date())
 
   return (
     <div>
@@ -97,9 +133,11 @@ export default function Petugas() {
           <table className="list">
             <thead><tr><th>Nama</th><th>Bidang</th>{isAdmin && <th></th>}</tr></thead>
             <tbody>
-              {tampil.map((p) => (
+              {tampil.map((p) => {
+                const x = tambahan?.[p.id]
+                return (
                 <tr key={p.id} className={p.aktif ? '' : 'zero'}>
-                  <td><span className="namecell"><Avatar nama={p.nama} size={28} /><strong>{p.nama}</strong>{!p.aktif && <span className="badge">nonaktif</span>}</span></td>
+                  <td><span className="namecell"><Avatar nama={p.nama} size={28} /><span className="ptg-nama"><strong>{p.nama}</strong>{x?.cuti_sampai >= hariIni && <small className="cuti">Cuti {tanggalPendek(x.cuti_mulai)} – {tanggalPendek(x.cuti_sampai)}</small>}</span>{!p.aktif && <span className="badge">nonaktif</span>}</span></td>
                   <td>{p.bidang?.map((b) => <span className={"tag t-" + b.toLowerCase()} key={b}>{b}</span>)}</td>
                   {isAdmin && (
                     <td className="act">
@@ -110,12 +148,13 @@ export default function Petugas() {
                     </td>
                   )}
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
       )}
-      {edit && <PetugasForm item={edit.item} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); muat() }} />}
+      {edit && <PetugasForm item={edit.item} data={tambahan?.[edit.item?.id]} bisaData={tambahan !== null} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); muat() }} />}
     </div>
   )
 }

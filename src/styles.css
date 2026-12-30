@@ -1000,3 +1000,10 @@ table.list tbody tr:hover, .rank li:hover, .tpl:hover { background: rgba(255,255
 .peringatan { margin: 8px 0 0; padding: 9px 12px; border-radius: 10px; border: 1px solid; font-size: .85rem; }
 .peringatan.tidak { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
 .peringatan.ragu { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.ptg-nama { display: grid; min-width: 0; }
+.ptg-nama small { color: var(--muted); font-size: .76rem; }
+a.btn { text-decoration: none; }
+.ptg-nama small.cuti { color: var(--amber); }
+.modal .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modal input[type="date"] { width: 100%; min-width: 0; box-sizing: border-box; }
+.sedia-orang .who .hint { white-space: normal; }

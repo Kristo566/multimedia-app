@@ -204,3 +204,27 @@ export function halanganHari(baris, tanggal) {
     .map((x) => ({ ...x, jam: x.jam.includes('') ? [] : x.jam.sort((a, b) => menitJam(a) - menitJam(b)) }))
     .sort((a, b) => (a.status === 'ragu') - (b.status === 'ragu'))
 }
+
+// ---- Data tambahan petugas ----
+// "0812-3456 7890" / "+62 812..." -> "6281234567890" (format wa.me). '' bila tidak masuk akal.
+export function nomorWa(s) {
+  let d = String(s ?? '').replace(/\D/g, '')
+  if (d.startsWith('0')) d = '62' + d.slice(1)
+  else if (d.startsWith('8')) d = '62' + d
+  return /^\d{9,15}$/.test(d) ? d : ''
+}
+export const tanggalPendek = (s) => { const d = parseTanggal(s); return `${d.getDate()} ${NAMA_BULAN[d.getMonth()].slice(0, 3)}` }
+
+// Cuti dihitung "tidak bisa" seharian. Menggantikan isian form pada tanggal yang sama, dalam rentang a..b.
+// data: [{ petugas_id, cuti_mulai, cuti_sampai }]
+export function gabungCuti(baris, data, a, b) {
+  const cuti = []
+  for (const x of data) {
+    if (!x.cuti_mulai || !x.cuti_sampai) continue
+    const akhir = x.cuti_sampai < b ? x.cuti_sampai : b
+    for (const d = parseTanggal(x.cuti_mulai > a ? x.cuti_mulai : a); toISO(d) <= akhir; d.setDate(d.getDate() + 1))
+      cuti.push({ petugas_id: x.petugas_id, tanggal: toISO(d), jam: '', status: 'tidak' })
+  }
+  const kena = new Set(cuti.map((c) => `${c.petugas_id}|${c.tanggal}`))
+  return [...baris.filter((k) => !kena.has(`${k.petugas_id}|${k.tanggal}`)), ...cuti]
+}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase.js'
-import { NAMA_BULAN, bulanBerikut, kunciBulan, labelTanggal, rentangBulan, halanganHari } from '../lib.js'
+import { NAMA_BULAN, bulanBerikut, kunciBulan, labelTanggal, rentangBulan, halanganHari, gabungCuti, tanggalPendek } from '../lib.js'
 import Avatar from '../components/Avatar.jsx'
 import Ringkasan from '../components/Ringkasan.jsx'
 import Select from '../components/Select.jsx'
@@ -27,11 +27,12 @@ export default function Ketersediaan() {
   const muat = useCallback(async () => {
     setErr('')
     const [a, b] = rentangBulan(ym.y, ym.m)
-    const [p, h, i, k] = await Promise.all([
+    const [p, h, i, k, d] = await Promise.all([
       supabase.from('petugas').select('*').eq('aktif', true).order('nama'),
       supabase.from('hari').select('tanggal, judul, sesi(id)').gte('tanggal', a).lte('tanggal', b).order('tanggal'),
       supabase.from('isian_form').select('*').eq('bulan', a.slice(0, 7)),
       supabase.from('ketersediaan').select('*').gte('tanggal', a).lte('tanggal', b),
+      supabase.from('data_petugas').select('*'), // gagal (belum dimigrasi) tidak menghalangi halaman
     ])
     // Buat link untuk petugas yang belum punya, lalu baca semuanya (salin jadi bisa langsung saat diklik)
     const baru = (p.data ?? []).map((x) => ({ petugas_id: x.id }))
@@ -44,7 +45,9 @@ export default function Ketersediaan() {
       petugas: p.data,
       hari: h.data.filter((x) => x.sesi.length),
       isian: Object.fromEntries(i.data.map((x) => [x.petugas_id, x])),
-      tidak: k.data,
+      tidak: gabungCuti(k.data, d.data ?? [], a, b),
+      tambahan: Object.fromEntries((d.data ?? []).map((x) => [x.petugas_id, x])),
+      rentang: [a, b],
       token: Object.fromEntries(l.data.map((x) => [x.petugas_id, x.token])),
     })
   }, [ym])
@@ -59,6 +62,11 @@ export default function Ketersediaan() {
 
   const geser = (d) => setYm(({ y, m }) => { const x = new Date(y, m + d, 1); return { y: x.getFullYear(), m: x.getMonth() } })
   const link = (id) => `${window.location.origin}/isi/${data.token[id]}?bulan=${data.bulan}`
+
+  const linkWa = (p) => {
+    const pesan = `Halo ${p.nama}, tolong isi ketersediaan pelayanan ${NAMA_BULAN[ym.m]} ${ym.y} di link ini: ${link(p.id)}`
+    return `https://wa.me/${data.tambahan[p.id].wa}?text=${encodeURIComponent(pesan)}`
+  }
 
   async function salin(p) {
     try {
@@ -122,16 +130,19 @@ export default function Ketersediaan() {
               {tampil.length === 0 && <div className="card empty">Tidak ada petugas yang cocok.</div>}
               <div className="sedia-grid">
                 {tampil.map((p) => {
-                  const isi = data.isian[p.id]
+                  const isi = data.isian[p.id], x = data.tambahan[p.id]
+                  const cuti = x?.cuti_mulai && x.cuti_mulai <= data.rentang[1] && x.cuti_sampai >= data.rentang[0]
                   return (
                     <div className={'sedia-orang' + (isi ? ' sudah' : '')} key={p.id}>
                       <Avatar nama={p.nama} size={30} />
                       <div className="who">
                         <strong>{p.nama}</strong>
                         <span className="sedia-status">{isi ? '✓ Sudah isi' : '○ Belum isi'}</span>
+                        {cuti && <span className="hint">Cuti {tanggalPendek(x.cuti_mulai)} – {tanggalPendek(x.cuti_sampai)}</span>}
                       </div>
                       <div className="btns">
                         <button className="btn small" onClick={() => salin(p)}>{disalin === p.id ? '✓ Tersalin' : 'Salin link'}</button>
+                        {x?.wa && <a className="btn small" href={linkWa(p)} target="_blank" rel="noreferrer" title="Buka WhatsApp dengan pesan berisi link form">WA</a>}
                         <button className="btn small ghost" onClick={() => gantiLink(p)} title="Buat link baru; link lama tidak berlaku">Ganti</button>
                       </div>
                     </div>
