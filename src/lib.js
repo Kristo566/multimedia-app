@@ -213,6 +213,8 @@ export function nomorWa(s) {
   else if (d.startsWith('8')) d = '62' + d
   return /^\d{9,15}$/.test(d) ? d : ''
 }
+// Bagian sesudah +62, hanya angka: "0895-0596 2043" / "+62 895..." -> "89505962043"
+export const nomorLokal = (s) => String(s ?? '').replace(/\D/g, '').replace(/^(62)?0*/, '').slice(0, 12)
 export const tanggalPendek = (s) => { const d = parseTanggal(s); return `${d.getDate()} ${NAMA_BULAN[d.getMonth()].slice(0, 3)}` }
 
 // Cuti dihitung "tidak bisa" seharian. Menggantikan isian form pada tanggal yang sama, dalam rentang a..b.

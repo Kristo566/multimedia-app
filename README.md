@@ -67,7 +67,7 @@ Upload `dist/` ke Vercel, Netlify, atau Cloudflare Pages, dengan dua environment
 - **Catatan per hari** (mis. Req Bisa/Tidak Bisa).
 - **Export ke pesan**: draf pesan broadcast WhatsApp untuk satu bulan, bisa diedit sebelum disalin.
 - **Export lengkap (Excel)**: jadwal satu bulan beserta catatan hari dan catatan petugas.
-- **Petugas**: tambah, ubah, nonaktifkan, hapus. Data tambahan (nama lengkap, nomor WhatsApp, masa cuti) hanya
+- **Petugas**: tambah, ubah, nonaktifkan, hapus. Data tambahan (nama lengkap, nomor WhatsApp, tanggal ulang tahun, masa cuti) hanya
   bisa dibaca admin. Petugas yang cuti dianggap tidak bisa. Bila nomornya terisi, halaman Ketersediaan punya tombol
   **WA** untuk mengirim link form.
 - **Template Ibadah**: kelola template sesi, daftar posisi, dan bidang yang boleh mengisi tiap posisi.

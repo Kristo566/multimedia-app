@@ -231,6 +231,8 @@ create table if not exists data_petugas (
   check (cuti_sampai >= cuti_mulai)
 );
 
+alter table data_petugas add column if not exists tanggal_lahir date;
+
 alter table data_petugas enable row level security;
 drop policy if exists "data_petugas: admin" on data_petugas;
 create policy "data_petugas: admin" on data_petugas for all using (is_admin()) with check (is_admin());

@@ -1,4 +1,4 @@
--- Data tambahan petugas: nama lengkap, nomor WhatsApp, masa cuti.
+-- Data tambahan petugas: nama lengkap, nomor WhatsApp, masa cuti, tanggal lahir.
 -- Tabel terpisah dan hanya bisa dibaca admin, karena `petugas` terbaca publik.
 -- Aman dijalankan ulang.
 
@@ -11,6 +11,8 @@ create table if not exists data_petugas (
   check ((cuti_mulai is null) = (cuti_sampai is null)),
   check (cuti_sampai >= cuti_mulai)
 );
+
+alter table data_petugas add column if not exists tanggal_lahir date;
 
 alter table data_petugas enable row level security;
 drop policy if exists "data_petugas: admin" on data_petugas;

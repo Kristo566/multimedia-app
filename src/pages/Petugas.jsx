@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../supabase.js'
 import { useAuth } from '../auth.jsx'
-import { BIDANG, nomorWa, tanggalPendek, toISO } from '../lib.js'
+import { BIDANG, nomorLokal, nomorWa, tanggalPendek, toISO } from '../lib.js'
 import Modal from '../components/Modal.jsx'
 import Avatar from '../components/Avatar.jsx'
 import Select from '../components/Select.jsx'
@@ -10,9 +10,11 @@ import { useDialog } from '../components/Dialog.jsx'
 // data: baris data_petugas milik item; bisaData = false bila tabelnya belum ada (migrasi belum dijalankan)
 function PetugasForm({ item, data, bisaData, onClose, onSaved }) {
   const [lengkap, setLengkap] = useState(data?.nama_lengkap ?? '')
-  const [wa, setWa] = useState(data?.wa ?? '')
+  const [wa, setWa] = useState(nomorLokal(data?.wa)) // tanpa 62; awalan +62 tampil di depan kotak
   const [mulai, setMulai] = useState(data?.cuti_mulai ?? '')
   const [sampai, setSampai] = useState(data?.cuti_sampai ?? '')
+  const [cuti, setCuti] = useState(Boolean(data?.cuti_mulai))
+  const [lahir, setLahir] = useState(data?.tanggal_lahir ?? '')
   // Petugas baru yang sudah tersimpan tapi data tambahannya gagal: simpan ulang tidak membuat duplikat
   const [idBaru, setIdBaru] = useState(null)
   const [nama, setNama] = useState(item?.nama ?? '')
@@ -23,9 +25,9 @@ function PetugasForm({ item, data, bisaData, onClose, onSaved }) {
 
   async function simpan(e) {
     e.preventDefault()
-    if (wa.trim() && !nomorWa(wa)) return setErr('Nomor WhatsApp tidak valid. Contoh: 0812 3456 7890.')
-    if (Boolean(mulai) !== Boolean(sampai)) return setErr('Isi kedua tanggal cuti, atau kosongkan keduanya.')
-    if (sampai < mulai) return setErr('Tanggal akhir cuti harus sama atau sesudah tanggal mulai.')
+    if (wa && !/^8\d{7,11}$/.test(wa)) return setErr('Nomor WhatsApp tidak valid. Contoh: 81234567890.')
+    if (cuti && !(mulai && sampai)) return setErr('Isi tanggal mulai dan sampai, atau matikan Cuti.')
+    if (cuti && sampai < mulai) return setErr('Tanggal akhir cuti harus sama atau sesudah tanggal mulai.')
     const payload = { nama: nama.trim(), bidang, aktif }
     const id = item?.id ?? idBaru
     const { data: baris, error } = id
@@ -35,8 +37,10 @@ function PetugasForm({ item, data, bisaData, onClose, onSaved }) {
     if (!item) setIdBaru(baris.id)
     if (bisaData) {
       const { error: e2 } = await supabase.from('data_petugas').upsert({
-        petugas_id: baris.id, nama_lengkap: lengkap.trim() || null, wa: nomorWa(wa) || null,
-        cuti_mulai: mulai || null, cuti_sampai: sampai || null,
+        petugas_id: baris.id, nama_lengkap: lengkap.trim() || null, wa: wa ? nomorWa(wa) : null,
+        cuti_mulai: cuti ? mulai : null, cuti_sampai: cuti ? sampai : null,
+        // Tidak dikirim bila tidak berubah, supaya simpan tetap jalan sebelum migrasi kolom ini dijalankan
+        ...(lahir !== (data?.tanggal_lahir ?? '') && { tanggal_lahir: lahir || null }),
       })
       if (e2) return setErr(e2.message)
     }
@@ -49,12 +53,24 @@ function PetugasForm({ item, data, bisaData, onClose, onSaved }) {
         {bisaData ? (
           <>
             <label>Nama lengkap<input value={lengkap} onChange={(e) => setLengkap(e.target.value)} /></label>
-            <label>Nomor WhatsApp<input type="tel" inputMode="tel" value={wa} onChange={(e) => setWa(e.target.value)} placeholder="0812 3456 7890" /></label>
-            <div className="grid2">
-              <label>Cuti mulai<input type="date" value={mulai} onChange={(e) => setMulai(e.target.value)} /></label>
-              <label>Cuti sampai<input type="date" value={sampai} min={mulai || undefined} onChange={(e) => setSampai(e.target.value)} /></label>
-            </div>
-            <p className="hint">Hanya terlihat admin. Selama cuti, petugas dianggap tidak bisa.</p>
+            <label>Nomor WhatsApp
+              <span className="wa-input">
+                <span aria-hidden="true">+62</span>
+                <input type="tel" inputMode="numeric" value={wa} onChange={(e) => setWa(nomorLokal(e.target.value))} placeholder="81234567890" aria-label="Nomor WhatsApp, sesudah +62" />
+              </span>
+            </label>
+            <label>Tanggal ulang tahun<input type="date" value={lahir} max={toISO(new Date())} onChange={(e) => setLahir(e.target.value)} /></label>
+            <label className="switch-row">
+              <span><b>Cuti</b><small>Dianggap tidak bisa selama masa cuti</small></span>
+              <span className="switch"><input type="checkbox" checked={cuti} onChange={(e) => setCuti(e.target.checked)} /><span className="track" /></span>
+            </label>
+            {cuti && (
+              <div className="grid2">
+                <label>Dari<input type="date" value={mulai} onChange={(e) => setMulai(e.target.value)} /></label>
+                <label>Sampai<input type="date" value={sampai} min={mulai || undefined} onChange={(e) => setSampai(e.target.value)} /></label>
+              </div>
+            )}
+            <p className="hint">Nama lengkap, WhatsApp, ulang tahun, dan cuti hanya terlihat admin.</p>
           </>
         ) : <p className="hint">Untuk nama lengkap, WhatsApp, dan cuti, jalankan supabase/migrasi_data_petugas.sql.</p>}
         <div>
