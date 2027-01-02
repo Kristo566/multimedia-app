@@ -14,15 +14,16 @@ Siapa pun bisa melihat jadwal tanpa login. Admin login untuk tambah, ubah, hapus
    ```
    Data awal dari `seed.sql` berstatus draft; tekan **Publikasikan** di halaman Jadwal agar terlihat pengunjung.
 
-   Database yang sudah berjalan sebelum ada status terbit: jalankan `supabase/migrasi_publikasi.sql` sekali
+   Database yang sudah berjalan sebelum ada status terbit: jalankan `supabase/migration_publication.sql` sekali
    **sebelum** deploy. Bulan yang sudah berisi jadwal otomatis ditandai terbit.
 
-   Database yang sudah berjalan sebelum ada form ketersediaan: jalankan `supabase/migrasi_ketersediaan.sql`
+   Database yang sudah berjalan sebelum ada form ketersediaan: jalankan `supabase/migration_availability.sql`
    **sebelum** deploy. File ini aman dijalankan ulang, dan perlu dijalankan lagi setiap kali isinya berubah.
 
-   Untuk nama lengkap, dan nomor WhatsApp petugas: jalankan juga `supabase/migrasi_data_petugas.sql`.
+   Untuk nama lengkap, dan nomor WhatsApp petugas: jalankan juga `supabase/migration_volunteer_data.sql`.
+   Untuk level senioritas dan catatan admin: sesudahnya jalankan `supabase/migration_volunteer_level.sql`.
 
-   Untuk login petugas: jalankan `supabase/migrasi_login_petugas.sql` setelah dua file di atas.
+   Untuk login petugas: jalankan `supabase/migration_volunteer_login.sql` setelah dua file di atas.
 5. Di folder ini:
    ```bash
    cp .env.example .env     # isi VITE_SUPABASE_URL dan VITE_SUPABASE_ANON_KEY (Project Settings > API)
@@ -143,3 +144,7 @@ otomatis menautkan petugas berdasarkan nama.
 ## Pengembangan
 
 Arsitektur dan konvensi kode dijelaskan di [CLAUDE.md](CLAUDE.md).
+
+## Bot WhatsApp (uji coba)
+
+Lihat [supabase/BOT_GUIDE.md](supabase/BOT_GUIDE.md). Database lama perlu `migration_bot_foundation.sql` **sebelum** web versi ini di-deploy.

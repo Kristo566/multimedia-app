@@ -8,112 +8,112 @@ import { createPortal } from 'react-dom'
 // searchable: tampilkan kotak cari (bawaan: otomatis bila opsi > 8)
 export default function Select({ value, onChange, options, placeholder = 'Pilih...', searchable, className = '',
   highlight = false, 'aria-label': ariaLabel, searchPlaceholder = 'Cari...' }) {
-  const [buka, setBuka] = useState(false)
-  const [cari, setCari] = useState('')
-  const [aktif, setAktif] = useState(0)
+  const [isOpen, setIsOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
   const [pos, setPos] = useState(null)
-  const btnRef = useRef(null)
-  const popRef = useRef(null)
+  const buttonRef = useRef(null)
+  const popupRef = useRef(null)
   const inputRef = useRef(null)
   const listRef = useRef(null)
-  const bisaCari = searchable ?? options.length > 8
+  const canSearch = searchable ?? options.length > 8
 
-  const terpilih = options.find((o) => o.value === value)
-  const daftar = useMemo(() => {
-    const q = cari.trim().toLowerCase()
+  const selected = options.find((o) => o.value === value)
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase()
     return q ? options.filter((o) => String(o.label).toLowerCase().includes(q)) : options
-  }, [options, cari])
+  }, [options, query])
 
-  const tutup = useCallback((fokusBalik = true) => {
-    setBuka(false)
-    if (fokusBalik) btnRef.current?.focus()
+  const close = useCallback((returnFocus = true) => {
+    setIsOpen(false)
+    if (returnFocus) buttonRef.current?.focus()
   }, [])
 
   // Posisi popover: di bawah tombol, atau di atas bila ruang di bawah tidak cukup
-  const posisikan = useCallback(() => {
-    const b = btnRef.current?.getBoundingClientRect()
+  const reposition = useCallback(() => {
+    const b = buttonRef.current?.getBoundingClientRect()
     if (!b) return
-    const lebar = Math.max(b.width, popRef.current?.offsetWidth ?? 0)
-    const left = Math.max(8, Math.min(b.left, window.innerWidth - lebar - 8))
-    const bawah = window.innerHeight - b.bottom
-    const atas = bawah < 280 && b.top > bawah
-    setPos({ left, minWidth: b.width, ...(atas ? { bottom: window.innerHeight - b.top + 6 } : { top: b.bottom + 6 }),
-      maxH: Math.max(160, Math.min(320, (atas ? b.top : bawah) - 70)) })
+    const width = Math.max(b.width, popupRef.current?.offsetWidth ?? 0)
+    const left = Math.max(8, Math.min(b.left, window.innerWidth - width - 8))
+    const bottom = window.innerHeight - b.bottom
+    const top = bottom < 280 && b.top > bottom
+    setPos({ left, minWidth: b.width, ...(top ? { bottom: window.innerHeight - b.top + 6 } : { top: b.bottom + 6 }),
+      maxH: Math.max(160, Math.min(320, (top ? b.top : bottom) - 70)) })
   }, [])
 
-  useLayoutEffect(() => { if (buka) posisikan() }, [buka, posisikan])
+  useLayoutEffect(() => { if (isOpen) reposition() }, [isOpen, reposition])
 
   useEffect(() => {
-    if (!buka) return
-    const luar = (e) => {
-      if (!btnRef.current?.contains(e.target) && !popRef.current?.contains(e.target)) tutup(false)
+    if (!isOpen) return
+    const outside = (e) => {
+      if (!buttonRef.current?.contains(e.target) && !popupRef.current?.contains(e.target)) close(false)
     }
-    const geser = (e) => { if (!popRef.current?.contains(e.target)) posisikan() }
+    const shift = (e) => { if (!popupRef.current?.contains(e.target)) reposition() }
     // Esc hanya menutup dropdown ini, tidak ikut menutup drawer/modal di belakangnya
     const esc = (e) => {
       if (e.key !== 'Escape') return
-      e.preventDefault(); e.stopImmediatePropagation(); tutup()
+      e.preventDefault(); e.stopImmediatePropagation(); close()
     }
     window.addEventListener('keydown', esc, true)
-    document.addEventListener('mousedown', luar)
-    window.addEventListener('resize', posisikan)
-    window.addEventListener('scroll', geser, true)
+    document.addEventListener('mousedown', outside)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', shift, true)
     return () => {
       window.removeEventListener('keydown', esc, true)
-      document.removeEventListener('mousedown', luar)
-      window.removeEventListener('resize', posisikan)
-      window.removeEventListener('scroll', geser, true)
+      document.removeEventListener('mousedown', outside)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', shift, true)
     }
-  }, [buka, tutup, posisikan])
+  }, [isOpen, close, reposition])
 
   // Saat dibuka: kosongkan pencarian, sorot pilihan sekarang, fokus
   useEffect(() => {
-    if (!buka) return
-    setCari('')
-    setAktif(Math.max(0, options.findIndex((o) => o.value === value)))
-    requestAnimationFrame(() => (bisaCari ? inputRef.current : popRef.current)?.focus())
-  }, [buka]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!isOpen) return
+    setQuery('')
+    setActive(Math.max(0, options.findIndex((o) => o.value === value)))
+    requestAnimationFrame(() => (canSearch ? inputRef.current : popupRef.current)?.focus())
+  }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (cari) setAktif(0) }, [cari])
+  useEffect(() => { if (query) setActive(0) }, [query])
 
   useEffect(() => {
-    if (buka) listRef.current?.children[aktif]?.scrollIntoView({ block: 'nearest' })
-  }, [aktif, buka])
+    if (isOpen) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active, isOpen])
 
-  function pilih(o) { onChange(o.value); tutup() }
+  function choose(o) { onChange(o.value); close() }
 
   function onKeyPop(e) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); setAktif((i) => Math.min(daftar.length - 1, i + 1)) }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setAktif((i) => Math.max(0, i - 1)) }
-    else if (e.key === 'Enter') { e.preventDefault(); if (daftar[aktif]) pilih(daftar[aktif]) }
-    else if (e.key === 'Tab') tutup(false)
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(list.length - 1, i + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (list[active]) choose(list[active]) }
+    else if (e.key === 'Tab') close(false)
   }
   function onKeyBtn(e) {
-    if (['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); setBuka(true) }
+    if (['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); setIsOpen(true) }
   }
 
   return (
     <>
-      <button type="button" ref={btnRef} className={'sel-trigger ' + className + (buka ? ' open' : '') + (highlight ? ' on' : '')}
-        onClick={() => setBuka((b) => !b)} onKeyDown={onKeyBtn} aria-haspopup="listbox" aria-expanded={buka} aria-label={ariaLabel}>
-        {terpilih?.icon}
-        <span className={'sel-label' + (!terpilih || terpilih.dim ? ' ph' : '')}>{terpilih ? terpilih.label : placeholder}</span>
-        {terpilih?.meta != null && <span className={'sel-meta' + (terpilih.warn ? ' warn' : '')}>{terpilih.meta}</span>}
+      <button type="button" ref={buttonRef} className={'sel-trigger ' + className + (isOpen ? ' open' : '') + (highlight ? ' on' : '')}
+        onClick={() => setIsOpen((b) => !b)} onKeyDown={onKeyBtn} aria-haspopup="listbox" aria-expanded={isOpen} aria-label={ariaLabel}>
+        {selected?.icon}
+        <span className={'sel-label' + (!selected || selected.dim ? ' ph' : '')}>{selected ? selected.label : placeholder}</span>
+        {selected?.meta != null && <span className={'sel-meta' + (selected.warn ? ' warn' : '')}>{selected.meta}</span>}
         <span className="sel-caret" aria-hidden="true" />
       </button>
 
-      {buka && createPortal(
-        <div className="sel-pop" ref={popRef} tabIndex={-1} onKeyDown={onKeyPop}
+      {isOpen && createPortal(
+        <div className="sel-pop" ref={popupRef} tabIndex={-1} onKeyDown={onKeyPop}
           style={pos ? { left: pos.left, top: pos.top, bottom: pos.bottom, minWidth: pos.minWidth } : { visibility: 'hidden' }}>
-          {bisaCari && (
-            <input ref={inputRef} className="sel-search" placeholder={searchPlaceholder} value={cari}
-              onChange={(e) => setCari(e.target.value)} aria-label={searchPlaceholder} />
+          {canSearch && (
+            <input ref={inputRef} className="sel-search" placeholder={searchPlaceholder} value={query}
+              onChange={(e) => setQuery(e.target.value)} aria-label={searchPlaceholder} />
           )}
           <ul className="sel-list" role="listbox" ref={listRef} style={{ maxHeight: pos?.maxH }}>
-            {daftar.map((o, i) => (
+            {list.map((o, i) => (
               <li key={o.value || '__kosong'} role="option" aria-selected={o.value === value}
-                className={'sel-item' + (i === aktif ? ' active' : '') + (o.value === value ? ' sel' : '') + (o.dim ? ' dim' : '')}
-                onMouseEnter={() => setAktif(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pilih(o)}>
+                className={'sel-item' + (i === active ? ' active' : '') + (o.value === value ? ' sel' : '') + (o.dim ? ' dim' : '')}
+                onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o)}>
                 {o.icon}
                 <span className="sel-name">{o.label}</span>
                 {o.value === value
@@ -121,7 +121,7 @@ export default function Select({ value, onChange, options, placeholder = 'Pilih.
                   : o.meta != null && <span className={'sel-meta' + (o.warn ? ' warn' : '')}>{o.meta}</span>}
               </li>
             ))}
-            {daftar.length === 0 && <li className="sel-empty">Tidak ada yang cocok.</li>}
+            {list.length === 0 && <li className="sel-empty">Tidak ada yang cocok.</li>}
           </ul>
         </div>,
         document.body,

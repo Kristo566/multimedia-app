@@ -117,7 +117,7 @@ create policy "penugasan: publik baca" on penugasan for select
 -- ---------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------
--- Ketersediaan petugas (sama dengan migrasi_ketersediaan.sql)
+-- Ketersediaan petugas (sama dengan migration_availability.sql)
 -- ---------------------------------------------------------------------
 -- Siapa sudah mengisi form bulan apa
 create table if not exists isian_form (
@@ -145,19 +145,22 @@ create policy "isian_form: admin" on isian_form for all using (is_admin()) with 
 drop policy if exists "ketersediaan: admin" on ketersediaan;
 create policy "ketersediaan: admin" on ketersediaan for all using (is_admin()) with check (is_admin());
 
--- Data tambahan petugas (sama dengan migrasi_data_petugas.sql)
+-- Data tambahan petugas (sama dengan migration_volunteer_data.sql)
 -- Tabel terpisah karena `petugas` terbaca publik.
 create table if not exists data_petugas (
   petugas_id uuid primary key references petugas(id) on delete cascade,
   nama_lengkap text,
   wa text check (wa ~ '^\d{9,15}$')
 );
+-- Level senioritas dan catatan admin (sama dengan migration_volunteer_level.sql)
+alter table data_petugas add column if not exists level text;
+alter table data_petugas add column if not exists catatan text;
 
 alter table data_petugas enable row level security;
 drop policy if exists "data_petugas: admin" on data_petugas;
 create policy "data_petugas: admin" on data_petugas for all using (is_admin()) with check (is_admin());
 
--- Login petugas untuk form ketersediaan (sama dengan migrasi_login_petugas.sql)
+-- Login petugas untuk form ketersediaan (sama dengan migration_volunteer_login.sql)
 -- Link per petugas sudah tidak dipakai (menghapus juga token lama).
 drop table if exists link_petugas;
 
@@ -343,3 +346,198 @@ revoke all on function profil_baca(uuid) from public;
 grant execute on function profil_baca(uuid) to anon, authenticated;
 revoke all on function profil_simpan(uuid, text, text, boolean) from public;
 grant execute on function profil_simpan(uuid, text, text, boolean) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Fondasi bot WA (sama dengan migration_bot_foundation.sql)
+-- ---------------------------------------------------------------------
+
+-- Satu nomor WA hanya boleh dimiliki satu petugas (bot mengenali orang dari nomornya)
+do $$
+declare v_ganda text;
+begin
+  select string_agg(daftar, '; ') into v_ganda from (
+    select d.wa || ' dipakai ' || string_agg(p.nama, ', ' order by p.nama) as daftar
+      from data_petugas d join petugas p on p.id = d.petugas_id
+     where d.wa is not null group by d.wa having count(*) > 1
+  ) x;
+  if v_ganda is not null then
+    raise exception 'Perbaiki nomor WA ganda dulu di halaman Petugas: %', v_ganda;
+  end if;
+end $$;
+create unique index if not exists data_petugas_wa_unik on data_petugas(wa) where wa is not null;
+
+-- ---------------------------------------------------------------------
+-- Versi sesi: naik setiap isi sesi berubah, supaya editor yang usang tidak menimpa perubahan lain
+-- ---------------------------------------------------------------------
+alter table sesi add column if not exists versi int not null default 0;
+
+create or replace function versi_dari_sesi() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if (new.nama, new.jam) is distinct from (old.nama, old.jam) then new.versi := old.versi + 1; end if;
+  return new;
+end $$;
+drop trigger if exists sesi_versi on sesi;
+create trigger sesi_versi before update on sesi for each row execute function versi_dari_sesi();
+
+create or replace function versi_dari_penugasan() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    update sesi set versi = versi + 1 where id = new.sesi_id;
+  elsif tg_op = 'DELETE' then
+    update sesi set versi = versi + 1 where id = old.sesi_id;
+  elsif new is distinct from old then
+    update sesi set versi = versi + 1 where id in (old.sesi_id, new.sesi_id);
+  end if;
+  return null;
+end $$;
+drop trigger if exists penugasan_versi on penugasan;
+create trigger penugasan_versi after insert or update or delete on penugasan
+  for each row execute function versi_dari_penugasan();
+
+-- ---------------------------------------------------------------------
+-- Simpan sesi dalam satu transaksi. ID penugasan yang sudah ada dipertahankan.
+-- p_sesi = null: sesi baru. p_baris: [{ id?, posisi, utama, petugas_id }] sesuai urutan tampil.
+-- ---------------------------------------------------------------------
+create or replace function simpan_sesi(p_sesi uuid, p_versi int, p_hari uuid, p_nama text, p_jam text, p_baris jsonb)
+returns uuid language plpgsql security invoker set search_path = public as $$
+declare v_id uuid := p_sesi; v_versi int; v_baris jsonb; v_urutan int; v_pid uuid;
+begin
+  if not is_admin() then raise exception 'hanya admin'; end if;
+  if coalesce(trim(p_nama), '') = '' then raise exception 'nama sesi wajib diisi'; end if;
+  if jsonb_typeof(p_baris) is distinct from 'array' then raise exception 'isian tidak valid'; end if;
+
+  if v_id is null then
+    insert into sesi (hari_id, nama, jam, urutan)
+    values (p_hari, trim(p_nama), p_jam,
+            (select coalesce(max(urutan) + 1, 0) from sesi where hari_id = p_hari))
+    returning id into v_id;
+  else
+    select versi into v_versi from sesi where id = v_id for update;
+    if not found or v_versi is distinct from p_versi then raise exception 'KONFLIK_VERSI'; end if;
+    update sesi set nama = trim(p_nama), jam = p_jam where id = v_id;
+    delete from penugasan
+     where sesi_id = v_id
+       and id not in (select (x->>'id')::uuid from jsonb_array_elements(p_baris) x where x->>'id' is not null);
+  end if;
+
+  for v_baris, v_urutan in select value, ordinality - 1 from jsonb_array_elements(p_baris) with ordinality loop
+    v_pid := (v_baris->>'id')::uuid;
+    if v_pid is not null then
+      update penugasan
+         set posisi = v_baris->>'posisi', utama = coalesce((v_baris->>'utama')::boolean, false),
+             petugas_id = (v_baris->>'petugas_id')::uuid, urutan = v_urutan
+       where id = v_pid and sesi_id = v_id;
+      if not found then raise exception 'KONFLIK_VERSI'; end if;
+    else
+      insert into penugasan (sesi_id, posisi, utama, petugas_id, urutan)
+      values (v_id, v_baris->>'posisi', coalesce((v_baris->>'utama')::boolean, false),
+              (v_baris->>'petugas_id')::uuid, v_urutan);
+    end if;
+  end loop;
+  return v_id;
+end $$;
+revoke all on function simpan_sesi(uuid, int, uuid, text, text, jsonb) from public, anon;
+grant execute on function simpan_sesi(uuid, int, uuid, text, text, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Audit log: diisi trigger, hanya bisa dibaca admin
+-- ---------------------------------------------------------------------
+create table if not exists audit_log (
+  id bigint generated always as identity primary key,
+  waktu timestamptz not null default now(),
+  kanal text not null,               -- 'web' | 'wa' | 'sistem'
+  pelaku text,
+  aksi text not null,
+  tabel text not null,
+  baris_id text,
+  sebelum jsonb,
+  sesudah jsonb
+);
+alter table audit_log enable row level security;
+drop policy if exists "audit_log: admin baca" on audit_log;
+create policy "audit_log: admin baca" on audit_log for select using (is_admin());
+grant select on audit_log to authenticated, service_role;
+
+create or replace function catat_audit() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_lama jsonb; v_baru jsonb;
+begin
+  if tg_op <> 'INSERT' then v_lama := to_jsonb(old); end if;
+  if tg_op <> 'DELETE' then v_baru := to_jsonb(new); end if;
+  -- kenaikan versi saja bukan perubahan yang perlu dicatat
+  if tg_op = 'UPDATE' and v_lama - 'versi' = v_baru - 'versi' then return null; end if;
+  insert into audit_log (kanal, pelaku, aksi, tabel, baris_id, sebelum, sesudah)
+  values (
+    coalesce(nullif(current_setting('app.kanal', true), ''), case when auth.uid() is null then 'sistem' else 'web' end),
+    coalesce(nullif(current_setting('app.pelaku', true), ''), auth.uid()::text),
+    tg_op, tg_table_name,
+    coalesce(v_baru->>'id', v_lama->>'id', v_baru->>'bulan', v_lama->>'bulan'),
+    v_lama, v_baru
+  );
+  return null;
+end $$;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['sesi', 'penugasan', 'publikasi'] loop
+    execute format('drop trigger if exists %I on %I', t || '_audit', t);
+    execute format('create trigger %I after insert or update or delete on %I for each row execute function catat_audit()', t || '_audit', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Bot WA: log pesan dan fungsi baca (sama dengan migration_wa_bot.sql)
+-- ---------------------------------------------------------------------
+
+-- Hanya pesan yang ditujukan ke bot yang dicatat. Obrolan grup lain tidak disimpan.
+create table if not exists wa_pesan (
+  id bigint generated always as identity primary key,
+  message_id text unique,             -- hanya pesan masuk; mencegah diproses dua kali
+  arah text not null check (arah in ('masuk', 'keluar')),
+  nomor text not null,                -- pengirim (masuk) atau tujuan (keluar)
+  jenis text,
+  isi text,                           -- isi balasan; isi pesan masuk tidak disimpan
+  status text,                        -- 'tiruan' | 'terkirim' | 'gagal'
+  dibuat timestamptz not null default now()
+);
+create index if not exists wa_pesan_laju_idx on wa_pesan(nomor, dibuat) where arah = 'masuk';
+alter table wa_pesan enable row level security;
+drop policy if exists "wa_pesan: admin baca" on wa_pesan;
+create policy "wa_pesan: admin baca" on wa_pesan for select using (is_admin());
+grant select on wa_pesan to authenticated;
+grant select, insert, update on wa_pesan to service_role;
+
+-- Cari petugas lewat nomor WA, atau lewat nama panggilan (cadangan bila tag tidak terbaca)
+create or replace function bot_cari_petugas(p_wa text, p_nama text)
+returns table (id uuid, nama text, aktif boolean)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nama, p.aktif
+    from petugas p left join data_petugas d on d.petugas_id = p.id
+   where (p_wa is not null and d.wa = p_wa)
+      or (p_wa is null and p_nama is not null and lower(p.nama) = lower(trim(p_nama)))
+$$;
+
+-- Penugasan pada rentang tanggal, HANYA bulan yang sudah terbit
+drop function if exists bot_jadwal(date, date); -- kolom hasil berubah, tidak bisa hanya "replace"
+create or replace function bot_jadwal(p_dari date, p_sampai date)
+returns table (penugasan_id uuid, tanggal date, jam text, sesi text, posisi text, petugas_id uuid, nama text,
+               judul text, sesi_id uuid, urutan int, utama boolean)
+language sql stable security definer set search_path = public as $$
+  select pg.id, h.tanggal, s.jam, s.nama, pg.posisi, pg.petugas_id, p.nama,
+         h.judul, s.id, s.urutan::int, pg.utama
+    from hari h
+    join publikasi pub on pub.bulan = to_char(h.tanggal, 'YYYY-MM')
+    join sesi s on s.hari_id = h.id
+    join penugasan pg on pg.sesi_id = s.id
+    left join petugas p on p.id = pg.petugas_id
+   where h.tanggal between p_dari and p_sampai
+   order by h.tanggal, s.jam nulls last, s.urutan, pg.urutan
+$$;
+
+revoke all on function bot_cari_petugas(text, text) from public, anon, authenticated;
+revoke all on function bot_jadwal(date, date) from public, anon, authenticated;
+grant execute on function bot_cari_petugas(text, text) to service_role;
+grant execute on function bot_jadwal(date, date) to service_role;
