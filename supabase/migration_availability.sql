@@ -1,5 +1,5 @@
 -- =====================================================================
--- Migrasi: tabel ketersediaan petugas (login: migrasi_login_petugas.sql).
+-- Migrasi: tabel ketersediaan petugas (login: migration_volunteer_login.sql).
 -- Jalankan di Supabase > SQL Editor SEBELUM deploy. Aman bila terjalankan dua kali.
 -- =====================================================================
 begin;

@@ -13,7 +13,7 @@ export function DialogProvider({ children }) {
   const resolver = useRef(null)
 
   const open = useCallback((opts) => new Promise((resolve) => { resolver.current = resolve; setD(opts) }), [])
-  const close = useCallback((nilai) => { setD(null); resolver.current?.(nilai); resolver.current = null }, [])
+  const close = useCallback((value) => { setD(null); resolver.current?.(value); resolver.current = null }, [])
   const api = useMemo(() => ({
     confirm: (o) => open({ ...o, type: 'confirm' }),
     alert: (o) => open({ ...o, type: 'alert' }),

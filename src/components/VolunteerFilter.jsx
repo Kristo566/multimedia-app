@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import Avatar from './Avatar.jsx'
 import Select from './Select.jsx'
 
-export function IkonGrup({ size = 22 }) {
+export function GroupIcon({ size = 22 }) {
   return (
     <span className="sel-ico" style={{ width: size, height: size }} aria-hidden="true">
       <svg width={size * 0.55} height={size * 0.55} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -13,15 +13,15 @@ export function IkonGrup({ size = 22 }) {
   )
 }
 
-// Filter jadwal per petugas. opsi: [{ id, nama }], tugas: { [id]: jumlah bulan ini }, value: id ('' = semua)
-export default function PetugasFilter({ opsi, tugas, value, onChange }) {
+// Filter jadwal per petugas. choices: [{ id, nama }], tasks: { [id]: jumlah bulan ini }, value: id ('' = semua)
+export default function VolunteerFilter({ choices, tasks, value, onChange }) {
   const options = useMemo(() => [
-    { value: '', label: 'Semua petugas', icon: <IkonGrup /> },
-    ...opsi.map((p) => {
-      const n = tugas[p.id] || 0
-      return { value: p.id, label: p.nama, icon: <Avatar nama={p.nama} size={22} />, meta: `${n}×`, dim: !n }
+    { value: '', label: 'Semua petugas', icon: <GroupIcon /> },
+    ...choices.map((p) => {
+      const n = tasks[p.id] || 0
+      return { value: p.id, label: p.nama, icon: <Avatar name={p.nama} size={22} />, meta: `${n}×`, dim: !n }
     }),
-  ], [opsi, tugas])
+  ], [choices, tasks])
 
   return (
     <Select className="pf-trigger" options={options} value={value} onChange={onChange} highlight={!!value}

@@ -1,0 +1,5 @@
+project_id = "jadwal-multimedia"
+
+# Gateway WA tidak membawa login Supabase; webhook dijaga dengan token sendiri (WA_WEBHOOK_TOKEN)
+[functions.wa-webhook]
+verify_jwt = false

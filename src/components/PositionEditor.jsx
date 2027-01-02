@@ -1,7 +1,7 @@
 // Editor daftar posisi: dipakai di Template dan di Tambah/Edit Sesi.
 // rows: [{ posisi, utama, petugas_id? }]; withPetugas menampilkan dropdown petugas.
 import { memo, useCallback, useLayoutEffect, useRef } from 'react'
-import { petugasUntukPosisi } from '../lib.js'
+import { volunteersForPosition } from '../lib.js'
 import Avatar from './Avatar.jsx'
 import Select from './Select.jsx'
 
@@ -11,7 +11,7 @@ const ids = new WeakMap()
 let seq = 0
 const keyOf = (r) => { let k = ids.get(r); if (!k) { k = ++seq; ids.set(r, k) } return k }
 
-const DURASI = 220
+const DURATION = 220
 const EASING = 'cubic-bezier(.2, .8, .2, 1)'
 
 // Offset Y yang sedang berlaku dari animasi yang masih berjalan pada elemen
@@ -21,64 +21,64 @@ const offsetY = (el) => {
 }
 
 // Pertahankan referensi objek selama isinya sama, supaya baris yang tidak berubah tidak dirender ulang
-const useStabil = (obj) => {
+const useStable = (obj) => {
   const ref = useRef(obj)
   const a = ref.current, b = obj
-  const sama = a === b || (a && b && Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((k) => a[k] === b[k]))
-  if (!sama) ref.current = obj
+  const same = a === b || (a && b && Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((k) => a[k] === b[k]))
+  if (!same) ref.current = obj
   return ref.current
 }
 
-const Baris = memo(function Baris({ r, i, pertama, terakhir, grid, withPetugas, tampilSemua, petugas, posisiList, beban, bentrokIds, absen, upd, del, move }) {
-  const opsi = withPetugas ? petugasUntukPosisi(petugas, posisiList, r.posisi, tampilSemua) : []
+const Row = memo(function Row({ row, i, isFirst, isLast, grid, withVolunteers, showAll, volunteers, positionList, load, clashIds, absent, update, remove, move }) {
+  const options = withVolunteers ? volunteersForPosition(volunteers, positionList, row.posisi, showAll) : []
   // pastikan petugas terpilih tetap tampil meski di luar bidang
-  const terpilih = petugas.find((p) => p.id === r.petugas_id)
-  const daftar = terpilih && !opsi.includes(terpilih) ? [terpilih, ...opsi] : opsi
+  const selected = volunteers.find((p) => p.id === row.petugas_id)
+  const list = selected && !options.includes(selected) ? [selected, ...options] : options
   return (
-    <div className={grid + ' pos-row'} data-k={keyOf(r)}>
-      <Select className="c-pos" aria-label="Posisi" value={r.posisi} onChange={(v) => upd(i, { posisi: v, petugas_id: null })}
+    <div className={grid + ' pos-row'} data-k={keyOf(row)}>
+      <Select className="c-pos" aria-label="Posisi" value={row.posisi} onChange={(v) => update(i, { posisi: v, petugas_id: null })}
         options={[
-          ...(posisiList.some((p) => p.nama === r.posisi) ? [] : [{ value: r.posisi, label: r.posisi }]),
-          ...posisiList.map((p) => ({ value: p.nama, label: p.nama })),
+          ...(positionList.some((p) => p.nama === row.posisi) ? [] : [{ value: row.posisi, label: row.posisi }]),
+          ...positionList.map((p) => ({ value: p.nama, label: p.nama })),
         ]} />
-      <button type="button" className={'star-btn c-star' + (r.utama ? ' on' : '')} aria-pressed={r.utama}
-        title={r.utama ? 'Posisi utama (klik untuk batalkan)' : 'Tandai sebagai posisi utama / penanggung jawab'}
-        onClick={() => upd(i, { utama: !r.utama })}>{r.utama ? '★' : '☆'}</button>
-      {withPetugas && (
-        <Select className="c-ptg" aria-label="Petugas" value={r.petugas_id ?? ''} onChange={(v) => upd(i, { petugas_id: v || null })}
+      <button type="button" className={'star-btn c-star' + (row.utama ? ' on' : '')} aria-pressed={row.utama}
+        title={row.utama ? 'Posisi utama (klik untuk batalkan)' : 'Tandai sebagai posisi utama / penanggung jawab'}
+        onClick={() => update(i, { utama: !row.utama })}>{row.utama ? '★' : '☆'}</button>
+      {withVolunteers && (
+        <Select className="c-ptg" aria-label="Petugas" value={row.petugas_id ?? ''} onChange={(v) => update(i, { petugas_id: v || null })}
           searchPlaceholder="Cari nama petugas..."
           options={[
             { value: '', label: 'Kosong', dim: true },
-            ...daftar.map((p) => {
-              const bentrok = bentrokIds?.has(p.id), halangan = absen?.[p.id]
+            ...list.map((p) => {
+              const clash = clashIds?.has(p.id), unavailability = absent?.[p.id]
               return {
-                value: p.id, label: p.nama, icon: <Avatar nama={p.nama} size={20} />, warn: bentrok || !!halangan,
-                meta: [halangan && (halangan === 'ragu' ? '? ragu' : '✕ tidak'), bentrok && '⚠ jam sama', beban && !halangan && `${beban[p.id] ?? 0}×`].filter(Boolean).join(' · ') || undefined,
+                value: p.id, label: p.nama, icon: <Avatar name={p.nama} size={20} />, warn: clash || !!unavailability,
+                meta: [unavailability && (unavailability === 'ragu' ? '? ragu' : '✕ tidak'), clash && '⚠ jam sama', load && !unavailability && `${load[p.id] ?? 0}×`].filter(Boolean).join(' · ') || undefined,
               }
             }),
           ]} />
       )}
       <div className="mv c-mv">
-        <button type="button" className="btn ghost small" title="Naikkan" aria-label="Naikkan" disabled={pertama} onClick={() => move(i, -1)}>↑</button>
-        <button type="button" className="btn ghost small" title="Turunkan" aria-label="Turunkan" disabled={terakhir} onClick={() => move(i, 1)}>↓</button>
+        <button type="button" className="btn ghost small" title="Naikkan" aria-label="Naikkan" disabled={isFirst} onClick={() => move(i, -1)}>↑</button>
+        <button type="button" className="btn ghost small" title="Turunkan" aria-label="Turunkan" disabled={isLast} onClick={() => move(i, 1)}>↓</button>
       </div>
-      <button type="button" className="btn ghost danger small c-del" title="Hapus posisi" aria-label="Hapus posisi" onClick={() => del(i)}>✕</button>
+      <button type="button" className="btn ghost danger small c-del" title="Hapus posisi" aria-label="Hapus posisi" onClick={() => remove(i)}>✕</button>
     </div>
   )
 })
 
-export default function PosisiEditor({ rows, setRows, posisiList, petugas, withPetugas, tampilSemua, beban: bebanProp, bentrokIds, absen }) {
+export default function PositionEditor({ rows, setRows, positionList, volunteers, withVolunteers, showAll, load: loadProp, clashIds, absent }) {
   const wrapRef = useRef(null)
   const prevTop = useRef(new Map()) // key -> offsetTop (posisi layout, tanpa transform)
   const movedKey = useRef(null)
-  const beban = useStabil(bebanProp)
+  const load = useStable(loadProp)
 
   // Callback stabil (memakai updater) agar baris yang tidak berubah tidak dirender ulang
   const upd = useCallback((i, patch) => setRows((rs) => rs.map((r, k) => {
     if (k !== i) return r
     const n = { ...r, ...patch }; ids.set(n, keyOf(r)); return n
   })), [setRows])
-  const del = useCallback((i) => setRows((rs) => rs.filter((_, k) => k !== i)), [setRows])
+  const remove = useCallback((i) => setRows((rs) => rs.filter((_, k) => k !== i)), [setRows])
   const move = useCallback((i, d) => setRows((rs) => {
     const j = i + d
     if (j < 0 || j >= rs.length) return rs
@@ -86,12 +86,12 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
     const c = [...rs]; [c[i], c[j]] = [c[j], c[i]]; return c
   }), [setRows])
 
-  const tambah = () => {
-    const dipakai = new Set(rows.map((r) => r.posisi))
-    const pilih = posisiList.find((p) => !dipakai.has(p.nama)) ?? posisiList[0]
-    setRows([...rows, { posisi: pilih?.nama ?? 'Audio', utama: false, petugas_id: null }])
+  const addItem = () => {
+    const used = new Set(rows.map((r) => r.posisi))
+    const choose = positionList.find((p) => !used.has(p.nama)) ?? positionList[0]
+    setRows([...rows, { posisi: choose?.nama ?? 'Audio', utama: false, petugas_id: null }])
   }
-  const grid = 'pos-grid' + (withPetugas ? ' with-p' : '')
+  const grid = 'pos-grid' + (withVolunteers ? ' with-p' : '')
 
   // FLIP: bandingkan posisi layout baru dengan yang lama, lalu animasikan selisihnya (hanya transform,
   // supaya berjalan di compositor dan tetap mulus walau thread utama sibuk).
@@ -100,12 +100,12 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
     if (!wrap) return
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const next = new Map()
-    const bisaAnimasi = !reduce && wrap.firstElementChild?.animate
+    const canAnimate = !reduce && wrap.firstElementChild?.animate
     wrap.querySelectorAll(':scope > .pos-row').forEach((el) => {
       const k = el.dataset.k
       const top = el.offsetTop
       next.set(k, top)
-      if (!bisaAnimasi) return
+      if (!canAnimate) return
       const was = prevTop.current.get(k)
       if (was === undefined) { // baris baru
         if (prevTop.current.size) el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' })
@@ -115,12 +115,12 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
       // mulai dari posisi yang terlihat saat ini (termasuk animasi yang belum selesai)
       const dy = was + offsetY(el) - top
       el.getAnimations().forEach((a) => a.cancel())
-      const dipindah = String(movedKey.current) === k
+      const moved = String(movedKey.current) === k
       el.animate(
-        dipindah
+        moved
           ? [{ transform: `translateY(${dy}px) scale(1)` }, { transform: `translateY(${dy / 2}px) scale(1.02)`, offset: .5 }, { transform: 'translateY(0) scale(1)' }]
           : [{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
-        { duration: DURASI, easing: EASING },
+        { duration: DURATION, easing: EASING },
       )
     })
     movedKey.current = null
@@ -130,23 +130,23 @@ export default function PosisiEditor({ rows, setRows, posisiList, petugas, withP
   return (
     <div className="pos-editor" ref={wrapRef}>
       {rows.length === 0 ? (
-        <p className="pos-empty">Belum ada posisi.{withPetugas ? ' Pilih template di atas, atau tambah posisi satu per satu.' : ' Tambahkan posisi yang dibutuhkan.'}</p>
+        <p className="pos-empty">Belum ada posisi.{withVolunteers ? ' Pilih template di atas, atau tambah posisi satu per satu.' : ' Tambahkan posisi yang dibutuhkan.'}</p>
       ) : (
         <>
           <div className={grid + ' pos-head'} aria-hidden="true">
             <span className="c-pos">Posisi</span>
             <span className="c-star" title="Posisi utama / penanggung jawab (tanda * di Excel)">Utama</span>
-            {withPetugas && <span className="c-ptg">Petugas</span>}
+            {withVolunteers && <span className="c-ptg">Petugas</span>}
             <span className="c-mv" /><span className="c-del" />
           </div>
           {rows.map((r, i) => (
-            <Baris key={keyOf(r)} r={r} i={i} pertama={i === 0} terakhir={i === rows.length - 1} grid={grid}
-              withPetugas={withPetugas} tampilSemua={tampilSemua} petugas={petugas} posisiList={posisiList}
-              beban={beban} bentrokIds={bentrokIds} absen={absen} upd={upd} del={del} move={move} />
+            <Row key={keyOf(r)} row={r} i={i} isFirst={i === 0} isLast={i === rows.length - 1} grid={grid}
+              withVolunteers={withVolunteers} showAll={showAll} volunteers={volunteers} positionList={positionList}
+              load={load} clashIds={clashIds} absent={absent} update={upd} remove={remove} move={move} />
           ))}
         </>
       )}
-      <button type="button" className="btn add" onClick={tambah}>+ Tambah posisi</button>
+      <button type="button" className="btn add" onClick={addItem}>+ Tambah posisi</button>
     </div>
   )
 }

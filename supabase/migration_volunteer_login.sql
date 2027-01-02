@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Migrasi: login petugas: form ketersediaan dan data sendiri (pengganti link per orang).
--- Jalankan SETELAH migrasi_ketersediaan.sql dan migrasi_data_petugas.sql.
+-- Jalankan SETELAH migration_availability.sql dan migration_volunteer_data.sql.
 -- Aman bila terjalankan dua kali.
 -- =====================================================================
 begin;
